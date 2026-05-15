@@ -1,17 +1,8 @@
-namespace SPO_Sync_Tool
+namespace SPO_Sync_Tool;
+
+// Worker is kept as a stub. Scheduling is handled by TickerQ (see Jobs/SyncJob.cs).
+public sealed class Worker : BackgroundService
 {
-    public class Worker(ILogger<Worker> logger) : BackgroundService
-    {
-        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-        {
-            while (!stoppingToken.IsCancellationRequested)
-            {
-                if (logger.IsEnabled(LogLevel.Information))
-                {
-                    logger.LogInformation("Worker running at: {time}", DateTimeOffset.Now);
-                }
-                await Task.Delay(1000, stoppingToken);
-            }
-        }
-    }
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        Task.CompletedTask;
 }
