@@ -5,16 +5,17 @@
 //   A) User Secrets  (recommended for local dev)
 //      dotnet user-secrets --project SPO_Sync_Tool.IntegrationTests set "SharePoint:TenantId" "<value>"
 //      dotnet user-secrets --project SPO_Sync_Tool.IntegrationTests set "SharePoint:ClientId"  "<value>"
-//      dotnet user-secrets --project SPO_Sync_Tool.IntegrationTests set "SharePoint:ClientSecret" "<value>"
+//      dotnet user-secrets --project SPO_Sync_Tool.IntegrationTests set "SharePoint:CertificateThumbprint" "<value>"
 //      dotnet user-secrets --project SPO_Sync_Tool.IntegrationTests set "SyncSettings:SpsUrl" "https://..."
 //
 //   B) Environment Variables
-//      SharePoint__TenantId, SharePoint__ClientId, SharePoint__ClientSecret
+//      SharePoint__TenantId, SharePoint__ClientId, SharePoint__CertificateThumbprint
 //      SyncSettings__SpsUrl
 //
 //   C) appsettings.json  (placeholder file – do NOT put real secrets here)
 // ──────────────────────────────────────────────────────────────────────────────
 
+using System.Security.Cryptography.X509Certificates;
 using Azure.Core;
 using Azure.Identity;
 using Microsoft.Extensions.Configuration;
@@ -50,11 +51,11 @@ public sealed class SharePointFixture : IAsyncLifetime
 
         if (string.IsNullOrWhiteSpace(spSettings.TenantId) ||
             string.IsNullOrWhiteSpace(spSettings.ClientId) ||
-            string.IsNullOrWhiteSpace(spSettings.ClientSecret))
+            string.IsNullOrWhiteSpace(spSettings.CertificateThumbprint))
         {
             throw new InvalidOperationException(
                 "SharePoint credentials are not configured. " +
-                "Set SharePoint:TenantId, SharePoint:ClientId, and SharePoint:ClientSecret " +
+                "Set SharePoint:TenantId, SharePoint:ClientId, and SharePoint:CertificateThumbprint " +
                 "via user secrets or environment variables.");
         }
 
@@ -75,10 +76,19 @@ public sealed class SharePointFixture : IAsyncLifetime
             options.PnPContext.GraphFirst = false;
         });
 
-        var credential = new ClientSecretCredential(
+        using var store = new X509Store(StoreName.My, StoreLocation.CurrentUser);
+        store.Open(OpenFlags.ReadOnly);
+        var cert = store.Certificates
+            .Find(X509FindType.FindByThumbprint, spSettings.CertificateThumbprint, validOnly: false)
+            .OfType<X509Certificate2>()
+            .FirstOrDefault()
+            ?? throw new InvalidOperationException(
+                $"Certificate with thumbprint '{spSettings.CertificateThumbprint}' not found in CurrentUser\\My.");
+
+        var credential = new ClientCertificateCredential(
             spSettings.TenantId,
             spSettings.ClientId,
-            spSettings.ClientSecret);
+            cert);
 
         var authProvider = new ExternalAuthenticationProvider(async (Uri resource, string[] _) =>
         {

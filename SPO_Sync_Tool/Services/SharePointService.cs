@@ -50,7 +50,7 @@ public sealed class SharePointService : ISharePointService
 
                 await list.LoadItemsByCamlQueryAsync(new CamlQueryOptions { ViewXml = viewXml });
 
-                if (!list.Items.Any())
+                if (!list.Items.AsEnumerable().Any())
                 {
                     await list.Items.AddAsync(new Dictionary<string, object>
                     {
@@ -65,7 +65,7 @@ public sealed class SharePointService : ISharePointService
                 }
                 else
                 {
-                    var item = list.Items.First();
+                    var item = list.Items.AsEnumerable().First();
                     item["Title"] = product.Title;
                     item["Me"] = product.Me;
                     item["Deleted"] = false;
@@ -112,7 +112,7 @@ public sealed class SharePointService : ISharePointService
 
                 await list.LoadItemsByCamlQueryAsync(new CamlQueryOptions { ViewXml = viewXml });
 
-                if (!list.Items.Any())
+                if (!list.Items.AsEnumerable().Any())
                 {
                     await list.Items.AddAsync(new Dictionary<string, object>
                     {
@@ -128,7 +128,7 @@ public sealed class SharePointService : ISharePointService
                 }
                 else
                 {
-                    var item = list.Items.First();
+                    var item = list.Items.AsEnumerable().First();
                     item["Title"] = customer.Title;
                     item["Zip"] = customer.Zip;
                     item["Settlement"] = customer.Settlement;
@@ -177,7 +177,7 @@ public sealed class SharePointService : ISharePointService
 
                 await list.LoadItemsByCamlQueryAsync(new CamlQueryOptions { ViewXml = viewXml });
 
-                if (!list.Items.Any())
+                if (!list.Items.AsEnumerable().Any())
                 {
                     await list.Items.AddAsync(new Dictionary<string, object>
                     {
@@ -190,7 +190,7 @@ public sealed class SharePointService : ISharePointService
                 }
                 else
                 {
-                    var item = list.Items.First();
+                    var item = list.Items.AsEnumerable().First();
                     item["Title"] = supplier.Title;
                     item["Deleted"] = false;
                     await item.UpdateAsync();
