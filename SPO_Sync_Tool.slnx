@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="SPO_Sync_Tool.IntegrationTests/SPO_Sync_Tool.IntegrationTests.csproj" />
   <Project Path="SPO_Sync_Tool.UnitTests/SPO_Sync_Tool.UnitTests.csproj" />
   <Project Path="SPO_Sync_Tool/SPO_Sync_Tool.csproj" />
 </Solution>

@@ -1,3 +1,4 @@
+using System.Security.Cryptography.X509Certificates;
 using Azure.Core;
 using Azure.Identity;
 using PnP.Core.Auth;
@@ -33,11 +34,20 @@ builder.Services.AddPnPCore(options =>
     options.PnPContext.GraphFirst = false;
 });
 
-// Client-credentials (app-only) auth via Azure.Identity
-var credential = new ClientSecretCredential(
+// Certificate-based (app-only) auth via Azure.Identity + Windows Certificate Store
+using var store = new X509Store(StoreName.My, StoreLocation.LocalMachine);
+store.Open(OpenFlags.ReadOnly);
+var cert = store.Certificates
+    .Find(X509FindType.FindByThumbprint, spSettings.CertificateThumbprint, validOnly: false)
+    .OfType<X509Certificate2>()
+    .FirstOrDefault()
+    ?? throw new InvalidOperationException(
+        $"Certificate with thumbprint '{spSettings.CertificateThumbprint}' not found in LocalMachine\\My.");
+
+var credential = new ClientCertificateCredential(
     spSettings.TenantId,
     spSettings.ClientId,
-    spSettings.ClientSecret);
+    cert);
 
 builder.Services.AddSingleton<IAuthenticationProvider>(
     new ExternalAuthenticationProvider(async (resource, _) =>
