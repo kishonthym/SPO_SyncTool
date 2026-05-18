@@ -134,12 +134,109 @@ public sealed class CsvServiceTests : IDisposable
         Assert.Empty(result);
     }
 
+    // ── Encoding detection ──────────────────────────────────────────────────
+
+    [Fact]
+    public void ReadProducts_Utf8NoBom_HandlesHungarianChars()
+    {
+        var path = WriteTempCsvEncoded("products_utf8.csv", new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
+            "Cikkszam;PartnerKod;Megnevezes;Me",
+            "H-0001;AR-123;Árvíztűrő tükörfúrógép;darab");
+
+        var result = _sut.ReadProducts(path);
+
+        Assert.Single(result);
+        Assert.Equal("Árvíztűrő tükörfúrógép", result[0].Title);
+    }
+
+    [Fact]
+    public void ReadProducts_Utf8WithBom_HandlesHungarianChars()
+    {
+        var path = WriteTempCsvEncoded("products_utf8bom.csv", new UTF8Encoding(encoderShouldEmitUTF8Identifier: true),
+            "Cikkszam;PartnerKod;Megnevezes;Me",
+            "H-0002;AR-456;Különleges készülék;m2");
+
+        var result = _sut.ReadProducts(path);
+
+        Assert.Single(result);
+        Assert.Equal("Különleges készülék", result[0].Title);
+    }
+
+    [Fact]
+    public void ReadProducts_Windows1250_HandlesHungarianChars()
+    {
+        var path = WriteTempCsvEncoded("products_w1250.csv", Encoding.GetEncoding(1250),
+            "Cikkszam;PartnerKod;Megnevezes;Me",
+            "H-0003;AR-789;Hofstädter Építőanyag;liter");
+
+        var result = _sut.ReadProducts(path);
+
+        Assert.Single(result);
+        Assert.Equal("Hofstädter Építőanyag", result[0].Title);
+    }
+
+    [Fact]
+    public void ReadCustomers_Windows1250_HandlesHungarianChars()
+    {
+        var path = WriteTempCsvEncoded("customers_w1250.csv", Encoding.GetEncoding(1250),
+            "Kod;Nev;Irsz;Helyseg;Utca",
+            "57846;Turbák Zoltán;1152;Budapest;Fazekas sor 11/2");
+
+        var result = _sut.ReadCustomers(path);
+
+        Assert.Single(result);
+        Assert.Equal("57846", result[0].CustomerCode);
+        Assert.Equal("Turbák Zoltán", result[0].Title);
+        Assert.Equal("1152", result[0].Zip);
+        Assert.Equal("Budapest", result[0].Settlement);
+        Assert.Equal("Fazekas sor 11/2", result[0].Address);
+    }
+
+    [Fact]
+    public void ReadSuppliers_Windows1250_HandlesHungarianChars()
+    {
+        var path = WriteTempCsvEncoded("suppliers_w1250.csv", Encoding.GetEncoding(1250),
+            "Kod;Nev",
+            "1;Hofstädter Építőanyag Centrum Kft.");
+
+        var result = _sut.ReadSuppliers(path);
+
+        Assert.Single(result);
+        Assert.Equal("1", result[0].SupplierCode);
+        Assert.Equal("Hofstädter Építőanyag Centrum Kft.", result[0].Title);
+    }
+
+    [Fact]
+    public void ReadProducts_Utf8NoBomAndWindows1250_BothReadCorrectly()
+    {
+        var pathUtf8 = WriteTempCsvEncoded("products_utf8_mix.csv", new UTF8Encoding(false),
+            "Cikkszam;PartnerKod;Megnevezes;Me",
+            "H-0010;;UTF-8 termék ő ű;darab");
+
+        var pathW1250 = WriteTempCsvEncoded("products_w1250_mix.csv", Encoding.GetEncoding(1250),
+            "Cikkszam;PartnerKod;Megnevezes;Me",
+            "H-0010;;Windows-1250 termék ő ű;darab");
+
+        var resultUtf8 = _sut.ReadProducts(pathUtf8);
+        var resultW1250 = _sut.ReadProducts(pathW1250);
+
+        Assert.Equal("UTF-8 termék ő ű", resultUtf8[0].Title);
+        Assert.Equal("Windows-1250 termék ő ű", resultW1250[0].Title);
+    }
+
     // ── Helpers ─────────────────────────────────────────────────────────────
 
     private string WriteTempCsv(string fileName, params string[] lines)
     {
         var path = Path.Combine(_tempDir, fileName);
         File.WriteAllText(path, string.Join("\r\n", lines) + "\r\n", Encoding.ASCII);
+        return path;
+    }
+
+    private string WriteTempCsvEncoded(string fileName, Encoding encoding, params string[] lines)
+    {
+        var path = Path.Combine(_tempDir, fileName);
+        File.WriteAllText(path, string.Join("\r\n", lines) + "\r\n", encoding);
         return path;
     }
 }
