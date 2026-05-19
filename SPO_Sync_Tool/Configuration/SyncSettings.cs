@@ -8,4 +8,5 @@ public sealed class SyncSettings
     public string CustomersFileName { get; set; } = string.Empty;
     public string SuppliersFileName { get; set; } = string.Empty;
     public int StartHour { get; set; } = 2;
+    public int StartMinute { get; set; } = 0;
 }
