@@ -1,4 +1,5 @@
 using System.Security;
+using System.Net;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using PnP.Core.Model.SharePoint;
@@ -15,6 +16,10 @@ public sealed class SharePointService : ISharePointService
     private readonly IAuthenticationProvider _authProvider;
     private readonly string _siteUrl;
     private readonly ILogger<SharePointService> _logger;
+    private readonly int _batchSize;
+    private readonly int _progressLogInterval;
+    private readonly int _maxRetryAttempts;
+    private readonly int _retryBaseDelayMs;
 
     public SharePointService(
         IPnPContextFactory contextFactory,
@@ -26,6 +31,10 @@ public sealed class SharePointService : ISharePointService
         _authProvider = authProvider;
         _siteUrl = settings.Value.SpsUrl;
         _logger = logger;
+        _batchSize = Math.Max(1, settings.Value.SharePointBatchSize);
+        _progressLogInterval = Math.Max(1, settings.Value.ProgressLogInterval);
+        _maxRetryAttempts = Math.Max(1, settings.Value.MaxRetryAttempts);
+        _retryBaseDelayMs = Math.Max(100, settings.Value.RetryBaseDelayMs);
     }
 
     public async Task SyncProductsAsync(IReadOnlyList<Product> products, CancellationToken cancellationToken)
@@ -57,6 +66,8 @@ public sealed class SharePointService : ISharePointService
             await list.LoadItemsByCamlQueryAsync(new CamlQueryOptions { ViewXml = productsViewXml });
             var existingProducts = list.Items.AsEnumerable()
                 .ToDictionary(i => i[Products.Fields.ProductCode]?.ToString() ?? string.Empty);
+            var batch = context.NewBatch();
+            var pendingOperations = 0;
 
             foreach (var product in products)
             {
@@ -64,7 +75,7 @@ public sealed class SharePointService : ISharePointService
 
                 if (!existingProducts.TryGetValue(product.ProductCode, out var existing))
                 {
-                    var added = await list.Items.AddAsync(new Dictionary<string, object>
+                    var added = await list.Items.AddBatchAsync(batch, new Dictionary<string, object>
                     {
                         [Products.Fields.ProductCode]    = product.ProductCode,
                         [Products.Fields.PartnerProdCode] = product.PartnerProdCode,
@@ -73,18 +84,43 @@ public sealed class SharePointService : ISharePointService
                         [Products.Fields.Deleted]        = false
                     });
                     existingProducts[product.ProductCode] = added;
-                    _logger.LogInformation("Created product: {ProductCode}", product.ProductCode);
                     created++;
+                    pendingOperations++;
                 }
                 else
                 {
-                    existing[Products.Fields.Title]   = product.Title;
-                    existing[Products.Fields.Me]      = product.Me;
-                    existing[Products.Fields.Deleted] = false;
-                    await existing.UpdateAsync();
-                    _logger.LogInformation("Updated product: {ProductCode}", product.ProductCode);
-                    updated++;
+                    var changed = SetIfChanged(existing, Products.Fields.PartnerProdCode, product.PartnerProdCode);
+                    changed |= SetIfChanged(existing, Products.Fields.Title, product.Title);
+                    changed |= SetIfChanged(existing, Products.Fields.Me, product.Me);
+                    changed |= SetIfChanged(existing, Products.Fields.Deleted, false);
+
+                    if (changed)
+                    {
+                        await existing.UpdateBatchAsync(batch);
+                        updated++;
+                        pendingOperations++;
+                    }
                 }
+
+                if (pendingOperations >= _batchSize)
+                {
+                    await ExecuteBatchWithRetryAsync(context, batch, cancellationToken);
+                    batch = context.NewBatch();
+                    pendingOperations = 0;
+                }
+
+                if ((created + updated) % _progressLogInterval == 0)
+                {
+                    _logger.LogInformation(
+                        "Products sync progress - Created: {Created}, Updated: {Updated}",
+                        created,
+                        updated);
+                }
+            }
+
+            if (pendingOperations > 0)
+            {
+                await ExecuteBatchWithRetryAsync(context, batch, cancellationToken);
             }
 
             _logger.LogInformation(
@@ -130,6 +166,8 @@ public sealed class SharePointService : ISharePointService
             await list.LoadItemsByCamlQueryAsync(new CamlQueryOptions { ViewXml = customersViewXml });
             var existingCustomers = list.Items.AsEnumerable()
                 .ToDictionary(i => i[Customers.Fields.CustomerCode]?.ToString() ?? string.Empty);
+            var batch = context.NewBatch();
+            var pendingOperations = 0;
 
             foreach (var customer in customers)
             {
@@ -137,7 +175,7 @@ public sealed class SharePointService : ISharePointService
 
                 if (!existingCustomers.TryGetValue(customer.CustomerCode, out var existing))
                 {
-                    var added = await list.Items.AddAsync(new Dictionary<string, object>
+                    var added = await list.Items.AddBatchAsync(batch, new Dictionary<string, object>
                     {
                         [Customers.Fields.CustomerCode] = customer.CustomerCode,
                         [Customers.Fields.Title]      = customer.Title,
@@ -147,20 +185,44 @@ public sealed class SharePointService : ISharePointService
                         [Customers.Fields.Deleted]    = false
                     });
                     existingCustomers[customer.CustomerCode] = added;
-                    _logger.LogInformation("Created customer: {CustomerCode}", customer.CustomerCode);
                     created++;
+                    pendingOperations++;
                 }
                 else
                 {
-                    existing[Customers.Fields.Title]      = customer.Title;
-                    existing[Customers.Fields.Zip]        = customer.Zip;
-                    existing[Customers.Fields.Settlement] = customer.Settlement;
-                    existing[Customers.Fields.Address]    = customer.Address;
-                    existing[Customers.Fields.Deleted]    = false;
-                    await existing.UpdateAsync();
-                    _logger.LogInformation("Updated customer: {CustomerCode}", customer.CustomerCode);
-                    updated++;
+                    var changed = SetIfChanged(existing, Customers.Fields.Title, customer.Title);
+                    changed |= SetIfChanged(existing, Customers.Fields.Zip, customer.Zip);
+                    changed |= SetIfChanged(existing, Customers.Fields.Settlement, customer.Settlement);
+                    changed |= SetIfChanged(existing, Customers.Fields.Address, customer.Address);
+                    changed |= SetIfChanged(existing, Customers.Fields.Deleted, false);
+
+                    if (changed)
+                    {
+                        await existing.UpdateBatchAsync(batch);
+                        updated++;
+                        pendingOperations++;
+                    }
                 }
+
+                if (pendingOperations >= _batchSize)
+                {
+                    await ExecuteBatchWithRetryAsync(context, batch, cancellationToken);
+                    batch = context.NewBatch();
+                    pendingOperations = 0;
+                }
+
+                if ((created + updated) % _progressLogInterval == 0)
+                {
+                    _logger.LogInformation(
+                        "Customers sync progress - Created: {Created}, Updated: {Updated}",
+                        created,
+                        updated);
+                }
+            }
+
+            if (pendingOperations > 0)
+            {
+                await ExecuteBatchWithRetryAsync(context, batch, cancellationToken);
             }
 
             _logger.LogInformation(
@@ -203,6 +265,8 @@ public sealed class SharePointService : ISharePointService
             await list.LoadItemsByCamlQueryAsync(new CamlQueryOptions { ViewXml = suppliersViewXml });
             var existingSuppliers = list.Items.AsEnumerable()
                 .ToDictionary(i => i[Suppliers.Fields.SupplierCode]?.ToString() ?? string.Empty);
+            var batch = context.NewBatch();
+            var pendingOperations = 0;
 
             foreach (var supplier in suppliers)
             {
@@ -210,24 +274,48 @@ public sealed class SharePointService : ISharePointService
 
                 if (!existingSuppliers.TryGetValue(supplier.SupplierCode, out var existing))
                 {
-                    var added = await list.Items.AddAsync(new Dictionary<string, object>
+                    var added = await list.Items.AddBatchAsync(batch, new Dictionary<string, object>
                     {
                         [Suppliers.Fields.SupplierCode] = supplier.SupplierCode,
                         [Suppliers.Fields.Title]       = supplier.Title,
                         [Suppliers.Fields.Deleted]     = false
                     });
                     existingSuppliers[supplier.SupplierCode] = added;
-                    _logger.LogInformation("Created supplier: {SupplierCode}", supplier.SupplierCode);
                     created++;
+                    pendingOperations++;
                 }
                 else
                 {
-                    existing[Suppliers.Fields.Title]   = supplier.Title;
-                    existing[Suppliers.Fields.Deleted] = false;
-                    await existing.UpdateAsync();
-                    _logger.LogInformation("Updated supplier: {SupplierCode}", supplier.SupplierCode);
-                    updated++;
+                    var changed = SetIfChanged(existing, Suppliers.Fields.Title, supplier.Title);
+                    changed |= SetIfChanged(existing, Suppliers.Fields.Deleted, false);
+
+                    if (changed)
+                    {
+                        await existing.UpdateBatchAsync(batch);
+                        updated++;
+                        pendingOperations++;
+                    }
                 }
+
+                if (pendingOperations >= _batchSize)
+                {
+                    await ExecuteBatchWithRetryAsync(context, batch, cancellationToken);
+                    batch = context.NewBatch();
+                    pendingOperations = 0;
+                }
+
+                if ((created + updated) % _progressLogInterval == 0)
+                {
+                    _logger.LogInformation(
+                        "Suppliers sync progress - Created: {Created}, Updated: {Updated}",
+                        created,
+                        updated);
+                }
+            }
+
+            if (pendingOperations > 0)
+            {
+                await ExecuteBatchWithRetryAsync(context, batch, cancellationToken);
             }
 
             _logger.LogInformation(
@@ -246,4 +334,63 @@ public sealed class SharePointService : ISharePointService
 
     private static string Escape(string value) =>
         SecurityElement.Escape(value) ?? string.Empty;
+
+    private static bool SetIfChanged(IListItem item, string fieldName, object? newValue)
+    {
+        var currentValue = item.Values.TryGetValue(fieldName, out var value) ? value : null;
+
+        if (Equals(currentValue, newValue))
+        {
+            return false;
+        }
+
+        item[fieldName] = newValue;
+        return true;
+    }
+
+    private async Task ExecuteBatchWithRetryAsync(IPnPContext context, Batch batch, CancellationToken cancellationToken)
+    {
+        var attempt = 0;
+
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            try
+            {
+                await context.ExecuteAsync(batch);
+                return;
+            }
+            catch (Exception ex) when (attempt < _maxRetryAttempts - 1 && IsTransient(ex))
+            {
+                attempt++;
+                var jitterMs = Random.Shared.Next(0, 250);
+                var delay = TimeSpan.FromMilliseconds((_retryBaseDelayMs * Math.Pow(2, attempt - 1)) + jitterMs);
+
+                _logger.LogWarning(
+                    ex,
+                    "Transient SharePoint batch error. Retrying attempt {Attempt}/{MaxAttempts} after {DelayMs}ms.",
+                    attempt + 1,
+                    _maxRetryAttempts,
+                    delay.TotalMilliseconds);
+
+                await Task.Delay(delay, cancellationToken);
+            }
+        }
+    }
+
+    private static bool IsTransient(Exception ex)
+    {
+        if (ex is HttpRequestException httpEx)
+        {
+            return httpEx.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout;
+        }
+
+        var message = ex.Message;
+        return message.Contains("429", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("503", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("throttl", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("timeout", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("temporar", StringComparison.OrdinalIgnoreCase);
+    }
 }

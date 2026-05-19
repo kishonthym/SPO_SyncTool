@@ -42,6 +42,9 @@ public sealed class CsvService : ICsvService
             using var csv = new CsvReader(reader, new CsvConfiguration(CultureInfo.InvariantCulture)
             {
                 Delimiter = ";",
+                // Input files often contain literal double quotes in text fields.
+                // NoEscape mode treats quotes as normal characters instead of CSV control chars.
+                Mode = CsvMode.NoEscape,
                 HasHeaderRecord = true,
                 MissingFieldFound = null,
                 BadDataFound = args =>

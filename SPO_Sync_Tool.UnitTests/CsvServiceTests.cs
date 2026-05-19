@@ -51,6 +51,19 @@ public sealed class CsvServiceTests : IDisposable
     }
 
     [Fact]
+    public void ReadProducts_EmbeddedDoubleQuote_TreatedAsNormalCharacter()
+    {
+        var path = WriteTempCsv("products_quotes.csv",
+            "Cikkszam;PartnerKod;Megnevezes;Me",
+            "UH-797277;S-44609;Stalco Polo, kornyakas, \"L\", feher, BONO, S-44609;darab");
+
+        var result = _sut.ReadProducts(path);
+
+        Assert.Single(result);
+        Assert.Equal("Stalco Polo, kornyakas, \"L\", feher, BONO, S-44609", result[0].Title);
+    }
+
+    [Fact]
     public void ReadProducts_EmptyCsvAfterHeader_ReturnsEmptyList()
     {
         var path = WriteTempCsv("products_empty.csv", "Cikkszam;PartnerKod;Megnevezes;Me");
