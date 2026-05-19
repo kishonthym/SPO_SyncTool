@@ -8,7 +8,13 @@ namespace SPO_Sync_Tool.Services;
 
 public sealed class CsvService : ICsvService
 {
-    private static readonly Encoding Windows1250 = Encoding.GetEncoding(1250);
+    private static readonly Encoding Windows1250;
+
+    static CsvService()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        Windows1250 = Encoding.GetEncoding(1250);
+    }
 
     private readonly ILogger<CsvService> _logger;
 
