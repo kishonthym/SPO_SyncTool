@@ -151,6 +151,9 @@ public sealed class SharePointFixture : IAsyncLifetime
         using var context = await _contextFactory!.CreateAsync(new Uri(SiteUrl), _authProvider!, ct);
         var list = await context.Web.Lists.GetByTitleAsync(listTitle);
 
+        // No explicit ViewFields → PnP.Core returns all fields for the matched item.
+        // Match in-memory to guard against type mismatches between CAML Value Type
+        // and the actual SP field type (Text vs Number).
         var viewXml =
             $"""
             <View>
@@ -160,11 +163,13 @@ public sealed class SharePointFixture : IAsyncLifetime
                   <Value Type='Text'>{System.Security.SecurityElement.Escape(value)}</Value>
                 </Eq>
               </Where></Query>
+              <RowLimit>10</RowLimit>
             </View>
             """;
 
         await list.LoadItemsByCamlQueryAsync(new CamlQueryOptions { ViewXml = viewXml });
-        return list.Items.FirstOrDefault();
+        return list.Items.AsEnumerable()
+            .FirstOrDefault(i => i[fieldName]?.ToString() == value);
     }
 
     public async ValueTask DisposeAsync()

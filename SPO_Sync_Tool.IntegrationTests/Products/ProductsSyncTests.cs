@@ -10,8 +10,10 @@ namespace SPO_Sync_Tool.IntegrationTests.Products;
 [Collection("SharePoint")]
 public sealed class ProductsSyncTests : IAsyncLifetime
 {
-    // Fixed key used exclusively by integration tests – never present in production data.
-    private const string TestProductCode = "INT-TEST-PROD-001";
+    // Fixed keys used exclusively by integration tests – never present in production data.
+    private const string TestProductCode  = "INT-TEST-PROD-001";
+    private const string TestProductCode2 = "INT-TEST-PROD-002";
+    private const string TestProductCode3 = "INT-TEST-PROD-003";
     private const string ListName = "Cikkek";
     private const string KeyField = "ProductCode";
 
@@ -19,11 +21,19 @@ public sealed class ProductsSyncTests : IAsyncLifetime
 
     public ProductsSyncTests(SharePointFixture fixture) => _fixture = fixture;
 
-    public async ValueTask InitializeAsync() =>
+    public async ValueTask InitializeAsync()
+    {
         await _fixture.DeleteItemsAsync(ListName, KeyField, TestProductCode);
+        await _fixture.DeleteItemsAsync(ListName, KeyField, TestProductCode2);
+        await _fixture.DeleteItemsAsync(ListName, KeyField, TestProductCode3);
+    }
 
-    public async ValueTask DisposeAsync() =>
+    public async ValueTask DisposeAsync()
+    {
         await _fixture.DeleteItemsAsync(ListName, KeyField, TestProductCode);
+        await _fixture.DeleteItemsAsync(ListName, KeyField, TestProductCode2);
+        await _fixture.DeleteItemsAsync(ListName, KeyField, TestProductCode3);
+    }
 
     // ──────────────────────────────────────────────────────────────────────────
 
@@ -87,5 +97,50 @@ public sealed class ProductsSyncTests : IAsyncLifetime
     {
         // Act & Assert – empty input must be a no-op, not an exception
         await _fixture.SharePointService.SyncProductsAsync([], TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task SyncProducts_ThreeProducts_OnlyMiddleOneIsUpdated()
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        // Arrange – upload 3 new products
+        var original = new List<Product>
+        {
+            new() { ProductCode = TestProductCode,  PartnerProdCode = "EXT-001", Title = "Product One",   Me = "db" },
+            new() { ProductCode = TestProductCode2, PartnerProdCode = "EXT-002", Title = "Product Two",   Me = "kg" },
+            new() { ProductCode = TestProductCode3, PartnerProdCode = "EXT-003", Title = "Product Three", Me = "m2" },
+        };
+        await _fixture.SharePointService.SyncProductsAsync(original, ct);
+
+        // Act – sync again with only the middle product changed
+        var updated = new List<Product>
+        {
+            new() { ProductCode = TestProductCode,  PartnerProdCode = "EXT-001", Title = "Product One",           Me = "db" },
+            new() { ProductCode = TestProductCode2, PartnerProdCode = "EXT-002", Title = "Product Two – MODIFIED", Me = "t"  },
+            new() { ProductCode = TestProductCode3, PartnerProdCode = "EXT-003", Title = "Product Three",         Me = "m2" },
+        };
+        await _fixture.SharePointService.SyncProductsAsync(updated, ct);
+
+        // Assert – fetch all three items and verify only the middle one changed
+        var item1 = await _fixture.GetItemAsync(ListName, KeyField, TestProductCode,  ct);
+        var item2 = await _fixture.GetItemAsync(ListName, KeyField, TestProductCode2, ct);
+        var item3 = await _fixture.GetItemAsync(ListName, KeyField, TestProductCode3, ct);
+
+        Assert.NotNull(item1);
+        Assert.NotNull(item2);
+        Assert.NotNull(item3);
+
+        // First product – unchanged
+        Assert.Equal("Product One", item1["Title"]?.ToString());
+        Assert.Equal("db",          item1["Me"]?.ToString());
+
+        // Middle product – must reflect the update
+        Assert.Equal("Product Two – MODIFIED", item2["Title"]?.ToString());
+        Assert.Equal("t",                       item2["Me"]?.ToString());
+
+        // Third product – unchanged
+        Assert.Equal("Product Three", item3["Title"]?.ToString());
+        Assert.Equal("m2",            item3["Me"]?.ToString());
     }
 }

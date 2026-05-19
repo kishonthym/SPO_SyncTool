@@ -10,7 +10,9 @@ namespace SPO_Sync_Tool.IntegrationTests.Suppliers;
 [Collection("SharePoint")]
 public sealed class SuppliersSyncTests : IAsyncLifetime
 {
-    private const string TestSupplierCode = "INT-TEST-SUPP-001";
+    private const string TestSupplierCode  = "INT-TEST-SUPP-001";
+    private const string TestSupplierCode2 = "INT-TEST-SUPP-002";
+    private const string TestSupplierCode3 = "INT-TEST-SUPP-003";
     private const string ListName = "Szallitok";
     private const string KeyField = "SzallitoKod";
 
@@ -18,11 +20,19 @@ public sealed class SuppliersSyncTests : IAsyncLifetime
 
     public SuppliersSyncTests(SharePointFixture fixture) => _fixture = fixture;
 
-    public async ValueTask InitializeAsync() =>
+    public async ValueTask InitializeAsync()
+    {
         await _fixture.DeleteItemsAsync(ListName, KeyField, TestSupplierCode);
+        await _fixture.DeleteItemsAsync(ListName, KeyField, TestSupplierCode2);
+        await _fixture.DeleteItemsAsync(ListName, KeyField, TestSupplierCode3);
+    }
 
-    public async ValueTask DisposeAsync() =>
+    public async ValueTask DisposeAsync()
+    {
         await _fixture.DeleteItemsAsync(ListName, KeyField, TestSupplierCode);
+        await _fixture.DeleteItemsAsync(ListName, KeyField, TestSupplierCode2);
+        await _fixture.DeleteItemsAsync(ListName, KeyField, TestSupplierCode3);
+    }
 
     // ──────────────────────────────────────────────────────────────────────────
 
@@ -78,5 +88,42 @@ public sealed class SuppliersSyncTests : IAsyncLifetime
     public async Task SyncSuppliers_EmptyList_DoesNotThrow()
     {
         await _fixture.SharePointService.SyncSuppliersAsync([], TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task SyncSuppliers_ThreeSuppliers_OnlyMiddleOneIsUpdated()
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        // Arrange – upload 3 new suppliers
+        var original = new List<Supplier>
+        {
+            new() { SupplierCode = TestSupplierCode,  Title = "Supplier One"   },
+            new() { SupplierCode = TestSupplierCode2, Title = "Supplier Two"   },
+            new() { SupplierCode = TestSupplierCode3, Title = "Supplier Three" },
+        };
+        await _fixture.SharePointService.SyncSuppliersAsync(original, ct);
+
+        // Act – sync again with only the middle supplier changed
+        var updated = new List<Supplier>
+        {
+            new() { SupplierCode = TestSupplierCode,  Title = "Supplier One"            },
+            new() { SupplierCode = TestSupplierCode2, Title = "Supplier Two – MODIFIED" },
+            new() { SupplierCode = TestSupplierCode3, Title = "Supplier Three"          },
+        };
+        await _fixture.SharePointService.SyncSuppliersAsync(updated, ct);
+
+        // Assert – fetch all three and verify only the middle one changed
+        var item1 = await _fixture.GetItemAsync(ListName, KeyField, TestSupplierCode,  ct);
+        var item2 = await _fixture.GetItemAsync(ListName, KeyField, TestSupplierCode2, ct);
+        var item3 = await _fixture.GetItemAsync(ListName, KeyField, TestSupplierCode3, ct);
+
+        Assert.NotNull(item1);
+        Assert.NotNull(item2);
+        Assert.NotNull(item3);
+
+        Assert.Equal("Supplier One",            item1["Title"]?.ToString());
+        Assert.Equal("Supplier Two – MODIFIED", item2["Title"]?.ToString());
+        Assert.Equal("Supplier Three",          item3["Title"]?.ToString());
     }
 }
