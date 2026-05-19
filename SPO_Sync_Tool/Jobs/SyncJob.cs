@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SPO_Sync_Tool.Configuration;
 using SPO_Sync_Tool.Services;

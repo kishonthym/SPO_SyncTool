@@ -5,7 +5,6 @@ using SPO_Sync_Tool.Configuration;
 using SPO_Sync_Tool.Jobs;
 using SPO_Sync_Tool.Models;
 using SPO_Sync_Tool.Services;
-using TickerQ.Utilities.Base;
 
 namespace SPO_Sync_Tool.UnitTests;
 

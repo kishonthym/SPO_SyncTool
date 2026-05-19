@@ -1,10 +1,10 @@
 using System.Security;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using PnP.Core.Model.SharePoint;
 using PnP.Core.Services;
 using SPO_Sync_Tool.Configuration;
 using SPO_Sync_Tool.Models;
+using static SPO_Sync_Tool.Configuration.SharePointConstants;
 
 namespace SPO_Sync_Tool.Services;
 
@@ -34,7 +34,7 @@ public sealed class SharePointService : ISharePointService
         try
         {
             using var context = await _contextFactory.CreateAsync(new Uri(_siteUrl), _authProvider, cancellationToken);
-            var list = await context.Web.Lists.GetByTitleAsync("Cikkek");
+            var list = await context.Web.Lists.GetByTitleAsync(Products.ListName);
 
             int created = 0, updated = 0;
 
@@ -55,7 +55,7 @@ public sealed class SharePointService : ISharePointService
                 """;
             await list.LoadItemsByCamlQueryAsync(new CamlQueryOptions { ViewXml = productsViewXml });
             var existingProducts = list.Items.AsEnumerable()
-                .ToDictionary(i => i["ProductCode"]?.ToString() ?? string.Empty);
+                .ToDictionary(i => i[Products.Fields.ProductCode]?.ToString() ?? string.Empty);
 
             foreach (var product in products)
             {
@@ -65,11 +65,11 @@ public sealed class SharePointService : ISharePointService
                 {
                     var added = await list.Items.AddAsync(new Dictionary<string, object>
                     {
-                        ["ProductCode"]    = product.ProductCode,
-                        ["PartnerProdCode"] = product.PartnerProdCode,
-                        ["Title"]          = product.Title,
-                        ["Me"]             = product.Me,
-                        ["Deleted"]        = false
+                        [Products.Fields.ProductCode]    = product.ProductCode,
+                        [Products.Fields.PartnerProdCode] = product.PartnerProdCode,
+                        [Products.Fields.Title]          = product.Title,
+                        [Products.Fields.Me]             = product.Me,
+                        [Products.Fields.Deleted]        = false
                     });
                     existingProducts[product.ProductCode] = added;
                     _logger.LogInformation("Created product: {ProductCode}", product.ProductCode);
@@ -77,9 +77,9 @@ public sealed class SharePointService : ISharePointService
                 }
                 else
                 {
-                    existing["Title"]   = product.Title;
-                    existing["Me"]      = product.Me;
-                    existing["Deleted"] = false;
+                    existing[Products.Fields.Title]   = product.Title;
+                    existing[Products.Fields.Me]      = product.Me;
+                    existing[Products.Fields.Deleted] = false;
                     await existing.UpdateAsync();
                     _logger.LogInformation("Updated product: {ProductCode}", product.ProductCode);
                     updated++;
@@ -107,7 +107,7 @@ public sealed class SharePointService : ISharePointService
         try
         {
             using var context = await _contextFactory.CreateAsync(new Uri(_siteUrl), _authProvider, cancellationToken);
-            var list = await context.Web.Lists.GetByTitleAsync("Vevok");
+            var list = await context.Web.Lists.GetByTitleAsync(Customers.ListName);
 
             int created = 0, updated = 0;
 
@@ -128,7 +128,7 @@ public sealed class SharePointService : ISharePointService
                 """;
             await list.LoadItemsByCamlQueryAsync(new CamlQueryOptions { ViewXml = customersViewXml });
             var existingCustomers = list.Items.AsEnumerable()
-                .ToDictionary(i => i["VevoKod"]?.ToString() ?? string.Empty);
+                .ToDictionary(i => i[Customers.Fields.CustomerCode]?.ToString() ?? string.Empty);
 
             foreach (var customer in customers)
             {
@@ -138,12 +138,12 @@ public sealed class SharePointService : ISharePointService
                 {
                     var added = await list.Items.AddAsync(new Dictionary<string, object>
                     {
-                        ["VevoKod"]    = customer.CustomerCode,
-                        ["Title"]      = customer.Title,
-                        ["Zip"]        = customer.Zip,
-                        ["Settlement"] = customer.Settlement,
-                        ["Address"]    = customer.Address,
-                        ["Deleted"]    = false
+                        [Customers.Fields.CustomerCode] = customer.CustomerCode,
+                        [Customers.Fields.Title]      = customer.Title,
+                        [Customers.Fields.Zip]        = customer.Zip,
+                        [Customers.Fields.Settlement] = customer.Settlement,
+                        [Customers.Fields.Address]    = customer.Address,
+                        [Customers.Fields.Deleted]    = false
                     });
                     existingCustomers[customer.CustomerCode] = added;
                     _logger.LogInformation("Created customer: {CustomerCode}", customer.CustomerCode);
@@ -151,11 +151,11 @@ public sealed class SharePointService : ISharePointService
                 }
                 else
                 {
-                    existing["Title"]      = customer.Title;
-                    existing["Zip"]        = customer.Zip;
-                    existing["Settlement"] = customer.Settlement;
-                    existing["Address"]    = customer.Address;
-                    existing["Deleted"]    = false;
+                    existing[Customers.Fields.Title]      = customer.Title;
+                    existing[Customers.Fields.Zip]        = customer.Zip;
+                    existing[Customers.Fields.Settlement] = customer.Settlement;
+                    existing[Customers.Fields.Address]    = customer.Address;
+                    existing[Customers.Fields.Deleted]    = false;
                     await existing.UpdateAsync();
                     _logger.LogInformation("Updated customer: {CustomerCode}", customer.CustomerCode);
                     updated++;
@@ -183,7 +183,7 @@ public sealed class SharePointService : ISharePointService
         try
         {
             using var context = await _contextFactory.CreateAsync(new Uri(_siteUrl), _authProvider, cancellationToken);
-            var list = await context.Web.Lists.GetByTitleAsync("Szallitok");
+            var list = await context.Web.Lists.GetByTitleAsync(Suppliers.ListName);
 
             int created = 0, updated = 0;
 
@@ -201,7 +201,7 @@ public sealed class SharePointService : ISharePointService
                 """;
             await list.LoadItemsByCamlQueryAsync(new CamlQueryOptions { ViewXml = suppliersViewXml });
             var existingSuppliers = list.Items.AsEnumerable()
-                .ToDictionary(i => i["SzallitoKod"]?.ToString() ?? string.Empty);
+                .ToDictionary(i => i[Suppliers.Fields.SupplierCode]?.ToString() ?? string.Empty);
 
             foreach (var supplier in suppliers)
             {
@@ -211,9 +211,9 @@ public sealed class SharePointService : ISharePointService
                 {
                     var added = await list.Items.AddAsync(new Dictionary<string, object>
                     {
-                        ["SzallitoKod"] = supplier.SupplierCode,
-                        ["Title"]       = supplier.Title,
-                        ["Deleted"]     = false
+                        [Suppliers.Fields.SupplierCode] = supplier.SupplierCode,
+                        [Suppliers.Fields.Title]       = supplier.Title,
+                        [Suppliers.Fields.Deleted]     = false
                     });
                     existingSuppliers[supplier.SupplierCode] = added;
                     _logger.LogInformation("Created supplier: {SupplierCode}", supplier.SupplierCode);
@@ -221,8 +221,8 @@ public sealed class SharePointService : ISharePointService
                 }
                 else
                 {
-                    existing["Title"]   = supplier.Title;
-                    existing["Deleted"] = false;
+                    existing[Suppliers.Fields.Title]   = supplier.Title;
+                    existing[Suppliers.Fields.Deleted] = false;
                     await existing.UpdateAsync();
                     _logger.LogInformation("Updated supplier: {SupplierCode}", supplier.SupplierCode);
                     updated++;
