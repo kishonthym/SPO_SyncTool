@@ -4,6 +4,7 @@ using Azure.Identity;
 using PnP.Core.Auth;
 using PnP.Core.Services;
 using Serilog;
+using SPO_Sync_Tool;
 using SPO_Sync_Tool.Configuration;
 using SPO_Sync_Tool.Jobs;
 using SPO_Sync_Tool.Services;
@@ -35,14 +36,25 @@ builder.Services.AddPnPCore(options =>
 });
 
 // Certificate-based (app-only) auth via Azure.Identity + Windows Certificate Store
-using var store = new X509Store(StoreName.My, StoreLocation.LocalMachine);
-store.Open(OpenFlags.ReadOnly);
-var cert = store.Certificates
-    .Find(X509FindType.FindByThumbprint, spSettings.CertificateThumbprint, validOnly: false)
-    .OfType<X509Certificate2>()
-    .FirstOrDefault()
-    ?? throw new InvalidOperationException(
-        $"Certificate with thumbprint '{spSettings.CertificateThumbprint}' not found in LocalMachine\\My.");
+// Search LocalMachine\My first, fall back to CurrentUser\My
+X509Certificate2? cert = null;
+foreach (var (storeName, storeLocation) in new[]
+{
+    (StoreName.My, StoreLocation.LocalMachine),
+    (StoreName.My, StoreLocation.CurrentUser)
+})
+{
+    using var store = new X509Store(storeName, storeLocation);
+    store.Open(OpenFlags.ReadOnly);
+    cert = store.Certificates
+        .Find(X509FindType.FindByThumbprint, spSettings.CertificateThumbprint, validOnly: false)
+        .OfType<X509Certificate2>()
+        .FirstOrDefault();
+    if (cert is not null) break;
+}
+if (cert is null)
+    throw new InvalidOperationException(
+        $"Certificate with thumbprint '{spSettings.CertificateThumbprint}' not found in LocalMachine\\My or CurrentUser\\My.");
 
 var credential = new ClientCertificateCredential(
     spSettings.TenantId,
@@ -61,11 +73,15 @@ builder.Services.AddSingleton<IAuthenticationProvider>(
 // Application services
 builder.Services.AddSingleton<ICsvService, CsvService>();
 builder.Services.AddScoped<ISharePointService, SharePointService>();
+builder.Services.AddHostedService<Worker>();
 
 // TickerQ — cron built from StartHour setting (e.g. StartHour=2 → "0 2 * * *")
 var startHour = builder.Configuration.GetValue<int>("SyncSettings:StartHour", 2);
+var startMinute = builder.Configuration.GetValue<int>("SyncSettings:StartMinute", 0);
 builder.Services.AddTickerQ();
-builder.Services.MapTicker<SyncJob>().WithCron($"0 {startHour} * * *");
+builder.Services.MapTicker<SyncJob>().WithCron($"{startMinute} {startHour} * * *");
 
 var host = builder.Build();
+host.UseTickerQ();
+
 await host.RunAsync();
