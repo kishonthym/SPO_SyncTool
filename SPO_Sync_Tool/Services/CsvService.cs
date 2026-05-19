@@ -66,7 +66,7 @@ public sealed class CsvService : ICsvService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error reading CSV file: {FilePath}", filePath);
-            return [];
+            throw;
         }
     }
 

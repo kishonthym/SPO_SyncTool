@@ -49,11 +49,22 @@ public sealed class SyncJob : ITickerFunction
             return;
         }
 
-        _logger.LogInformation("Updating product code table items started.");
-        var products = _csvService.ReadProducts(filePath);
-        await _sharePointService.SyncProductsAsync(products, ct);
-        MoveToArchive(filePath, archiveFolder, settings.ProductsFileName);
-        _logger.LogInformation("Updating product code table items finished. Items processed: {Count}", products.Count);
+        try
+        {
+            _logger.LogInformation("Updating product code table items started.");
+            var products = _csvService.ReadProducts(filePath);
+            await _sharePointService.SyncProductsAsync(products, ct);
+            MoveToArchive(filePath, archiveFolder, settings.ProductsFileName);
+            _logger.LogInformation("Updating product code table items finished. Items processed: {Count}", products.Count);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Products sync failed for file {FilePath}. File will not be archived.", filePath);
+        }
     }
 
     private async Task SyncCustomersAsync(SyncSettings settings, string archiveFolder, CancellationToken ct)
@@ -65,11 +76,22 @@ public sealed class SyncJob : ITickerFunction
             return;
         }
 
-        _logger.LogInformation("Updating customer code table items started.");
-        var customers = _csvService.ReadCustomers(filePath);
-        await _sharePointService.SyncCustomersAsync(customers, ct);
-        MoveToArchive(filePath, archiveFolder, settings.CustomersFileName);
-        _logger.LogInformation("Updating customer code table items finished. Items processed: {Count}", customers.Count);
+        try
+        {
+            _logger.LogInformation("Updating customer code table items started.");
+            var customers = _csvService.ReadCustomers(filePath);
+            await _sharePointService.SyncCustomersAsync(customers, ct);
+            MoveToArchive(filePath, archiveFolder, settings.CustomersFileName);
+            _logger.LogInformation("Updating customer code table items finished. Items processed: {Count}", customers.Count);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Customers sync failed for file {FilePath}. File will not be archived.", filePath);
+        }
     }
 
     private async Task SyncSuppliersAsync(SyncSettings settings, string archiveFolder, CancellationToken ct)
@@ -81,11 +103,22 @@ public sealed class SyncJob : ITickerFunction
             return;
         }
 
-        _logger.LogInformation("Updating supplier code table items started.");
-        var suppliers = _csvService.ReadSuppliers(filePath);
-        await _sharePointService.SyncSuppliersAsync(suppliers, ct);
-        MoveToArchive(filePath, archiveFolder, settings.SuppliersFileName);
-        _logger.LogInformation("Updating supplier code table items finished. Items processed: {Count}", suppliers.Count);
+        try
+        {
+            _logger.LogInformation("Updating supplier code table items started.");
+            var suppliers = _csvService.ReadSuppliers(filePath);
+            await _sharePointService.SyncSuppliersAsync(suppliers, ct);
+            MoveToArchive(filePath, archiveFolder, settings.SuppliersFileName);
+            _logger.LogInformation("Updating supplier code table items finished. Items processed: {Count}", suppliers.Count);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Suppliers sync failed for file {FilePath}. File will not be archived.", filePath);
+        }
     }
 
     private void MoveToArchive(string sourcePath, string archiveFolder, string fileName)

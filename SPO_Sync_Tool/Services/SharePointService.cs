@@ -135,6 +135,7 @@ public sealed class SharePointService : ISharePointService
         catch (Exception ex)
         {
             LogSyncError(ex, "Products");
+            throw;
         }
     }
 
@@ -237,6 +238,7 @@ public sealed class SharePointService : ISharePointService
         catch (Exception ex)
         {
             LogSyncError(ex, "Customers");
+            throw;
         }
     }
 
@@ -330,6 +332,7 @@ public sealed class SharePointService : ISharePointService
         catch (Exception ex)
         {
             LogSyncError(ex, "Suppliers");
+            throw;
         }
     }
 

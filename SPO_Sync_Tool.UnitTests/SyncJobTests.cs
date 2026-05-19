@@ -131,6 +131,41 @@ public sealed class SyncJobTests : IDisposable
     }
 
     [Fact]
+    public async Task ExecuteAsync_CsvReadFails_DoesNotArchiveSourceFile()
+    {
+        var productsPath = Path.Combine(_tempDir, "products.csv");
+        File.WriteAllText(productsPath, "data");
+
+        _csvService
+            .Setup(x => x.ReadProducts(It.IsAny<string>()))
+            .Throws(new InvalidDataException("CSV parsing failed"));
+
+        var sut = CreateSut();
+
+        await sut.ExecuteAsync(default!, CancellationToken.None);
+
+        Assert.True(File.Exists(productsPath));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_SharePointSyncFails_DoesNotArchiveSourceFile()
+    {
+        var productsPath = Path.Combine(_tempDir, "products.csv");
+        File.WriteAllText(productsPath, "data");
+
+        _csvService.Setup(x => x.ReadProducts(It.IsAny<string>())).Returns([]);
+        _sharePointService
+            .Setup(x => x.SyncProductsAsync(It.IsAny<IReadOnlyList<Product>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("SharePoint write failed"));
+
+        var sut = CreateSut();
+
+        await sut.ExecuteAsync(default!, CancellationToken.None);
+
+        Assert.True(File.Exists(productsPath));
+    }
+
+    [Fact]
     public async Task ExecuteAsync_OnlyProductsFilePresent_OnlySyncsProducts()
     {
         File.WriteAllText(Path.Combine(_tempDir, "products.csv"), "data");
