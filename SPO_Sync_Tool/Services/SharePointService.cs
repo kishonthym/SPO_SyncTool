@@ -1,5 +1,6 @@
 using System.Security;
 using System.Net;
+using System.Net.Sockets;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using PnP.Core.Model.SharePoint;
@@ -133,7 +134,7 @@ public sealed class SharePointService : ISharePointService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error syncing products to SharePoint.");
+            LogSyncError(ex, "Products");
         }
     }
 
@@ -235,7 +236,7 @@ public sealed class SharePointService : ISharePointService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error syncing customers to SharePoint.");
+            LogSyncError(ex, "Customers");
         }
     }
 
@@ -328,7 +329,7 @@ public sealed class SharePointService : ISharePointService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error syncing suppliers to SharePoint.");
+            LogSyncError(ex, "Suppliers");
         }
     }
 
@@ -383,8 +384,16 @@ public sealed class SharePointService : ISharePointService
     {
         if (ex is HttpRequestException httpEx)
         {
-            return httpEx.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout;
+            if (httpEx.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout)
+                return true;
+
+            // Network-level errors wrapped in HttpRequestException (e.g. connection reset)
+            if (httpEx.InnerException is SocketException socketEx)
+                return IsTransientSocketError(socketEx.SocketErrorCode);
         }
+
+        if (ex is SocketException se)
+            return IsTransientSocketError(se.SocketErrorCode);
 
         var message = ex.Message;
         return message.Contains("429", StringComparison.OrdinalIgnoreCase)
@@ -392,5 +401,59 @@ public sealed class SharePointService : ISharePointService
             || message.Contains("throttl", StringComparison.OrdinalIgnoreCase)
             || message.Contains("timeout", StringComparison.OrdinalIgnoreCase)
             || message.Contains("temporar", StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Transient socket errors worth retrying; DNS failure (HostNotFound) is NOT retried.
+    private static bool IsTransientSocketError(SocketError code) =>
+        code is SocketError.ConnectionReset
+            or SocketError.ConnectionAborted
+            or SocketError.TimedOut
+            or SocketError.NetworkDown
+            or SocketError.NetworkUnreachable
+            or SocketError.NetworkReset;
+
+    private void LogSyncError(Exception ex, string entity)
+    {
+        if (IsNetworkError(ex))
+        {
+            _logger.LogError(
+                ex,
+                "{Entity} sync failed: SharePoint is not reachable. Check network connectivity and that the site URL is correct. ({Message})",
+                entity,
+                ex.InnerException?.Message ?? ex.Message);
+        }
+        else
+        {
+            _logger.LogError(ex, "{Entity} sync failed: unexpected error.", entity);
+        }
+    }
+
+    private static bool IsNetworkError(Exception ex)
+    {
+        var inner = ex is HttpRequestException ? ex.InnerException : ex;
+        if (inner is SocketException socketEx)
+        {
+            return socketEx.SocketErrorCode is
+                SocketError.HostNotFound or
+                SocketError.NoData or
+                SocketError.HostUnreachable or
+                SocketError.NetworkUnreachable or
+                SocketError.NetworkDown or
+                SocketError.ConnectionRefused or
+                SocketError.ConnectionReset or
+                SocketError.ConnectionAborted or
+                SocketError.TimedOut;
+        }
+
+        if (ex is HttpRequestException httpEx)
+        {
+            var msg = httpEx.Message;
+            return msg.Contains("No such host", StringComparison.OrdinalIgnoreCase)
+                || msg.Contains("Connection refused", StringComparison.OrdinalIgnoreCase)
+                || msg.Contains("forcibly closed", StringComparison.OrdinalIgnoreCase)
+                || msg.Contains("actively refused", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return false;
     }
 }
