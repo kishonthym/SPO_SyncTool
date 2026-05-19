@@ -1,4 +1,5 @@
 using System.Security;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using PnP.Core.Model.SharePoint;
 using PnP.Core.Services;
