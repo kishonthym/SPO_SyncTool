@@ -123,18 +123,33 @@ public sealed class SharePointFixture : IAsyncLifetime
         var viewXml =
             $"""
             <View>
-              <Query><Where>
-                <Eq>
-                  <FieldRef Name='{fieldName}'/>
-                  <Value Type='Text'>{System.Security.SecurityElement.Escape(value)}</Value>
-                </Eq>
-              </Where></Query>
+              <ViewFields>
+                <FieldRef Name='ID'/>
+                <FieldRef Name='{fieldName}'/>
+              </ViewFields>
+              <RowLimit>5000</RowLimit>
             </View>
             """;
 
-        await list.LoadItemsByCamlQueryAsync(new CamlQueryOptions { ViewXml = viewXml });
+        await list.LoadItemsByCamlQueryAsync(new CamlQueryOptions
+        {
+            ViewXml = viewXml,
+            AllowIncrementalResults = true
+        });
 
-        foreach (var item in list.Items.ToList())
+        var itemsToDelete = new List<IListItem>();
+
+        await foreach (var item in list.Items)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            if (item[fieldName]?.ToString() == value)
+            {
+                itemsToDelete.Add(item);
+            }
+        }
+
+        foreach (var item in itemsToDelete)
             await item.DeleteAsync();
     }
 
@@ -151,25 +166,35 @@ public sealed class SharePointFixture : IAsyncLifetime
         using var context = await _contextFactory!.CreateAsync(new Uri(SiteUrl), _authProvider!, ct);
         var list = await context.Web.Lists.GetByTitleAsync(listTitle);
 
-        // No explicit ViewFields → PnP.Core returns all fields for the matched item.
-        // Match in-memory to guard against type mismatches between CAML Value Type
-        // and the actual SP field type (Text vs Number).
         var viewXml =
             $"""
             <View>
-              <Query><Where>
-                <Eq>
-                  <FieldRef Name='{fieldName}'/>
-                  <Value Type='Text'>{System.Security.SecurityElement.Escape(value)}</Value>
-                </Eq>
-              </Where></Query>
-              <RowLimit>10</RowLimit>
+              <ViewFields>
+                <FieldRef Name='ID'/>
+                <FieldRef Name='{fieldName}'/>
+              </ViewFields>
+              <RowLimit>5000</RowLimit>
             </View>
             """;
 
-        await list.LoadItemsByCamlQueryAsync(new CamlQueryOptions { ViewXml = viewXml });
-        return list.Items.AsEnumerable()
-            .FirstOrDefault(i => i[fieldName]?.ToString() == value);
+        await list.LoadItemsByCamlQueryAsync(new CamlQueryOptions
+        {
+            ViewXml = viewXml,
+            AllowIncrementalResults = true
+        });
+
+        await foreach (var item in list.Items)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            if (item[fieldName]?.ToString() == value)
+            {
+                await item.LoadAsync();
+                return item;
+            }
+        }
+
+        return null;
     }
 
     public async ValueTask DisposeAsync()
