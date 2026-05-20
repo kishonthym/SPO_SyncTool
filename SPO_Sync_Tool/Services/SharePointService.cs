@@ -51,19 +51,18 @@ public sealed class SharePointService : ISharePointService
 
             // Load all existing items once before the loop to avoid PnP.Core
             // list.Items accumulation issues with per-item CAML queries.
-            const string productsViewXml =
-                """
-                <View>
-                  <ViewFields>
-                    <FieldRef Name='ID'/>
-                    <FieldRef Name='ProductCode'/>
-                    <FieldRef Name='PartnerProdCode'/>
-                    <FieldRef Name='Title'/>
-                    <FieldRef Name='Me'/>
-                    <FieldRef Name='Deleted'/>
-                  </ViewFields>
-                </View>
-                """;
+                        string productsViewXml = $"""
+                                <View>
+                                    <ViewFields>
+                                        <FieldRef Name='{Products.Fields.Id}'/>
+                                        <FieldRef Name='{Products.Fields.ProductCode}'/>
+                                        <FieldRef Name='{Products.Fields.PartnerProdCode}'/>
+                                        <FieldRef Name='{Products.Fields.Title}'/>
+                                        <FieldRef Name='{Products.Fields.Me}'/>
+                                        <FieldRef Name='{Products.Fields.Deleted}'/>
+                                    </ViewFields>
+                                </View>
+                                """;
             await list.LoadItemsByCamlQueryAsync(new CamlQueryOptions { ViewXml = productsViewXml });
             var existingProducts = list.Items.AsEnumerable()
                 .ToDictionary(i => i[Products.Fields.ProductCode]?.ToString() ?? string.Empty);
@@ -151,20 +150,19 @@ public sealed class SharePointService : ISharePointService
             int created = 0, updated = 0;
 
             // Load all existing items once before the loop.
-            const string customersViewXml =
-                """
-                <View>
-                  <ViewFields>
-                    <FieldRef Name='ID'/>
-                    <FieldRef Name='VevoKod'/>
-                    <FieldRef Name='Title'/>
-                    <FieldRef Name='Zip'/>
-                    <FieldRef Name='Settlement'/>
-                    <FieldRef Name='Address'/>
-                    <FieldRef Name='Deleted'/>
-                  </ViewFields>
-                </View>
-                """;
+                        string customersViewXml = $"""
+                                <View>
+                                    <ViewFields>
+                                        <FieldRef Name='{Customers.Fields.Id}'/>
+                                        <FieldRef Name='{Customers.Fields.CustomerCode}'/>
+                                        <FieldRef Name='{Customers.Fields.Title}'/>
+                                        <FieldRef Name='{Customers.Fields.Zip}'/>
+                                        <FieldRef Name='{Customers.Fields.Settlement}'/>
+                                        <FieldRef Name='{Customers.Fields.Address}'/>
+                                        <FieldRef Name='{Customers.Fields.Deleted}'/>
+                                    </ViewFields>
+                                </View>
+                                """;
             await list.LoadItemsByCamlQueryAsync(new CamlQueryOptions { ViewXml = customersViewXml });
             var existingCustomers = list.Items.AsEnumerable()
                 .ToDictionary(i => i[Customers.Fields.CustomerCode]?.ToString() ?? string.Empty);
@@ -254,17 +252,16 @@ public sealed class SharePointService : ISharePointService
             int created = 0, updated = 0;
 
             // Load all existing items once before the loop.
-            const string suppliersViewXml =
-                """
-                <View>
-                  <ViewFields>
-                    <FieldRef Name='ID'/>
-                    <FieldRef Name='SzallitoKod'/>
-                    <FieldRef Name='Title'/>
-                    <FieldRef Name='Deleted'/>
-                  </ViewFields>
-                </View>
-                """;
+                        string suppliersViewXml = $"""
+                                <View>
+                                    <ViewFields>
+                                        <FieldRef Name='{Suppliers.Fields.Id}'/>
+                                        <FieldRef Name='{Suppliers.Fields.SupplierCode}'/>
+                                        <FieldRef Name='{Suppliers.Fields.Title}'/>
+                                        <FieldRef Name='{Suppliers.Fields.Deleted}'/>
+                                    </ViewFields>
+                                </View>
+                                """;
             await list.LoadItemsByCamlQueryAsync(new CamlQueryOptions { ViewXml = suppliersViewXml });
             var existingSuppliers = list.Items.AsEnumerable()
                 .ToDictionary(i => i[Suppliers.Fields.SupplierCode]?.ToString() ?? string.Empty);
