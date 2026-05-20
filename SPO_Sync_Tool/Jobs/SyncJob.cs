@@ -155,18 +155,18 @@ public sealed class SyncJob : ITickerFunction
 
         var summary = new StringBuilder();
         summary.AppendLine();
-        summary.AppendLine("╔═══════════════════════════════════════════════════════════════════════╗");
-        summary.AppendLine("║           NAPI SZINKRONIZÁCIÓ ÖSSZEFOGLALÁSA                          ║");
-        summary.AppendLine("╠═══════════════════════════════════════════════════════════════════════╣");
+        summary.AppendLine("╔════════════════════════════════════════════════════════════════════╗");
+        summary.AppendLine("║           NAPI SZINKRONIZÁCIÓ ÖSSZEFOGLALÁSA                       ║");
+        summary.AppendLine("╠════════════════════════════════════════════════════════════════════╣");
         
         foreach (var result in results)
         {
             summary.AppendLine($"║ {result.EntityType,-20} │ Új: {result.CreatedCount,5} │ Módosított: {result.UpdatedCount,5} │ Össz: {result.TotalCount,5} ║");
         }
         
-        summary.AppendLine("╠═══════════════════════════════════════════════════════════════════════╣");
+        summary.AppendLine("╠════════════════════════════════════════════════════════════════════╣");
         summary.AppendLine($"║ {"ÖSSZESEN",-20} │ Új: {totalCreated,5} │ Módosított: {totalUpdated,5} │ Össz: {totalProcessed,5} ║");
-        summary.AppendLine("╚═══════════════════════════════════════════════════════════════════════╝");
+        summary.AppendLine("╚════════════════════════════════════════════════════════════════════╝");
 
         _logger.LogInformation(summary.ToString());
     }
