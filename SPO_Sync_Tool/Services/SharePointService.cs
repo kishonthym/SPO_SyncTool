@@ -18,6 +18,7 @@ public sealed class SharePointService : ISharePointService
     private readonly string _siteUrl;
     private readonly ILogger<SharePointService> _logger;
     private readonly int _batchSize;
+    private readonly int _queryPageSize;
     private readonly int _progressLogInterval;
     private readonly int _maxRetryAttempts;
     private readonly int _retryBaseDelayMs;
@@ -33,6 +34,7 @@ public sealed class SharePointService : ISharePointService
         _siteUrl = settings.Value.SpsUrl;
         _logger = logger;
         _batchSize = Math.Max(1, settings.Value.SharePointBatchSize);
+        _queryPageSize = Math.Max(1, settings.Value.SharePointQueryPageSize);
         _progressLogInterval = Math.Max(1, settings.Value.ProgressLogInterval);
         _maxRetryAttempts = Math.Max(1, settings.Value.MaxRetryAttempts);
         _retryBaseDelayMs = Math.Max(100, settings.Value.RetryBaseDelayMs);
@@ -61,9 +63,10 @@ public sealed class SharePointService : ISharePointService
                                         <FieldRef Name='{Products.Fields.Me}'/>
                                         <FieldRef Name='{Products.Fields.Deleted}'/>
                                     </ViewFields>
+                                    <RowLimit Paged='TRUE'>{_queryPageSize}</RowLimit>
                                 </View>
                                 """;
-            await list.LoadItemsByCamlQueryAsync(new CamlQueryOptions { ViewXml = productsViewXml });
+            await LoadAllItemsByCamlQueryPagedAsync(list, productsViewXml, "Products", cancellationToken);
             var existingProducts = list.Items.AsEnumerable()
                 .ToDictionary(i => i[Products.Fields.ProductCode]?.ToString() ?? string.Empty);
             var batch = context.NewBatch();
@@ -169,9 +172,10 @@ public sealed class SharePointService : ISharePointService
                                         <FieldRef Name='{Customers.Fields.Address}'/>
                                         <FieldRef Name='{Customers.Fields.Deleted}'/>
                                     </ViewFields>
+                                    <RowLimit Paged='TRUE'>{_queryPageSize}</RowLimit>
                                 </View>
                                 """;
-            await list.LoadItemsByCamlQueryAsync(new CamlQueryOptions { ViewXml = customersViewXml });
+            await LoadAllItemsByCamlQueryPagedAsync(list, customersViewXml, "Customers", cancellationToken);
             var existingCustomers = list.Items.AsEnumerable()
                 .ToDictionary(i => i[Customers.Fields.CustomerCode]?.ToString() ?? string.Empty);
             var batch = context.NewBatch();
@@ -276,9 +280,10 @@ public sealed class SharePointService : ISharePointService
                                         <FieldRef Name='{Suppliers.Fields.Title}'/>
                                         <FieldRef Name='{Suppliers.Fields.Deleted}'/>
                                     </ViewFields>
+                                    <RowLimit Paged='TRUE'>{_queryPageSize}</RowLimit>
                                 </View>
                                 """;
-            await list.LoadItemsByCamlQueryAsync(new CamlQueryOptions { ViewXml = suppliersViewXml });
+            await LoadAllItemsByCamlQueryPagedAsync(list, suppliersViewXml, "Suppliers", cancellationToken);
             var existingSuppliers = list.Items.AsEnumerable()
                 .ToDictionary(i => i[Suppliers.Fields.SupplierCode]?.ToString() ?? string.Empty);
             var batch = context.NewBatch();
@@ -359,6 +364,67 @@ public sealed class SharePointService : ISharePointService
 
     private static string Escape(string value) =>
         SecurityElement.Escape(value) ?? string.Empty;
+
+    private async Task LoadAllItemsByCamlQueryPagedAsync(
+        IList list,
+        string viewXml,
+        string entity,
+        CancellationToken cancellationToken)
+    {
+        _logger.LogInformation(
+            "{Entity} preload started with page size {PageSize}.",
+            entity,
+            _queryPageSize);
+
+        string? nextPage = null;
+        var pages = 0;
+        var previousCount = 0;
+
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            await list.LoadItemsByCamlQueryAsync(new CamlQueryOptions
+            {
+                ViewXml = viewXml,
+                DatesInUtc = true,
+                AllowIncrementalResults = true,
+                PagingInfo = nextPage
+            });
+
+            pages++;
+
+            var currentCount = list.Items.Length;
+            var loadedThisPage = currentCount - previousCount;
+
+            _logger.LogDebug(
+                "{Entity} preload page {Page} loaded {LoadedThisPage} items (total: {TotalLoaded}).",
+                entity,
+                pages,
+                loadedThisPage,
+                currentCount);
+
+            if (loadedThisPage < _queryPageSize)
+            {
+                break;
+            }
+
+            var lastItem = list.Items.AsEnumerable().LastOrDefault();
+            if (lastItem is null)
+            {
+                break;
+            }
+
+            nextPage = $"Paged=TRUE&p_ID={lastItem.Id}";
+            previousCount = currentCount;
+        }
+
+        _logger.LogInformation(
+            "{Entity} preload finished. Loaded {TotalLoaded} existing SharePoint item(s) in {Pages} page(s).",
+            entity,
+            list.Items.Length,
+            pages);
+    }
 
     private static bool SetIfChanged(IListItem item, string fieldName, object? newValue)
     {
