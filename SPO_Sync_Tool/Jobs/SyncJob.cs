@@ -51,7 +51,7 @@ public sealed class SyncJob : ITickerFunction
         if (!File.Exists(filePath))
         {
             _logger.LogWarning("Products file not found, skipping: {FilePath}", filePath);
-            return new SyncResult { EntityType = "Termékek", CreatedCount = 0, UpdatedCount = 0 };
+            return new SyncResult { EntityType = "Termékek", CreatedCount = 0, UpdatedCount = 0, CsvRowCount = 0 };
         }
 
         try
@@ -59,6 +59,7 @@ public sealed class SyncJob : ITickerFunction
             _logger.LogInformation("Updating product code table items started.");
             var products = _csvService.ReadProducts(filePath);
             var result = await _sharePointService.SyncProductsAsync(products, ct);
+            result.CsvRowCount = products.Count;
             MoveToArchive(filePath, archiveFolder, settings.ProductsFileName);
             _logger.LogInformation("Updating product code table items finished. Items processed: {Count}", products.Count);
             return result;
@@ -70,7 +71,7 @@ public sealed class SyncJob : ITickerFunction
         catch (Exception ex)
         {
             _logger.LogError(ex, "Products sync failed for file {FilePath}. File will not be archived.", filePath);
-            return new SyncResult { EntityType = "Termékek", CreatedCount = 0, UpdatedCount = 0 };
+            return new SyncResult { EntityType = "Termékek", CreatedCount = 0, UpdatedCount = 0, CsvRowCount = 0 };
         }
     }
 
@@ -80,7 +81,7 @@ public sealed class SyncJob : ITickerFunction
         if (!File.Exists(filePath))
         {
             _logger.LogWarning("Customers file not found, skipping: {FilePath}", filePath);
-            return new SyncResult { EntityType = "Vevők", CreatedCount = 0, UpdatedCount = 0 };
+            return new SyncResult { EntityType = "Vevők", CreatedCount = 0, UpdatedCount = 0, CsvRowCount = 0 };
         }
 
         try
@@ -88,6 +89,7 @@ public sealed class SyncJob : ITickerFunction
             _logger.LogInformation("Updating customer code table items started.");
             var customers = _csvService.ReadCustomers(filePath);
             var result = await _sharePointService.SyncCustomersAsync(customers, ct);
+            result.CsvRowCount = customers.Count;
             MoveToArchive(filePath, archiveFolder, settings.CustomersFileName);
             _logger.LogInformation("Updating customer code table items finished. Items processed: {Count}", customers.Count);
             return result;
@@ -99,7 +101,7 @@ public sealed class SyncJob : ITickerFunction
         catch (Exception ex)
         {
             _logger.LogError(ex, "Customers sync failed for file {FilePath}. File will not be archived.", filePath);
-            return new SyncResult { EntityType = "Vevők", CreatedCount = 0, UpdatedCount = 0 };
+            return new SyncResult { EntityType = "Vevők", CreatedCount = 0, UpdatedCount = 0, CsvRowCount = 0 };
         }
     }
 
@@ -109,7 +111,7 @@ public sealed class SyncJob : ITickerFunction
         if (!File.Exists(filePath))
         {
             _logger.LogWarning("Suppliers file not found, skipping: {FilePath}", filePath);
-            return new SyncResult { EntityType = "Szállítók", CreatedCount = 0, UpdatedCount = 0 };
+            return new SyncResult { EntityType = "Szállítók", CreatedCount = 0, UpdatedCount = 0, CsvRowCount = 0 };
         }
 
         try
@@ -117,6 +119,7 @@ public sealed class SyncJob : ITickerFunction
             _logger.LogInformation("Updating supplier code table items started.");
             var suppliers = _csvService.ReadSuppliers(filePath);
             var result = await _sharePointService.SyncSuppliersAsync(suppliers, ct);
+            result.CsvRowCount = suppliers.Count;
             MoveToArchive(filePath, archiveFolder, settings.SuppliersFileName);
             _logger.LogInformation("Updating supplier code table items finished. Items processed: {Count}", suppliers.Count);
             return result;
@@ -128,7 +131,7 @@ public sealed class SyncJob : ITickerFunction
         catch (Exception ex)
         {
             _logger.LogError(ex, "Suppliers sync failed for file {FilePath}. File will not be archived.", filePath);
-            return new SyncResult { EntityType = "Szállítók", CreatedCount = 0, UpdatedCount = 0 };
+            return new SyncResult { EntityType = "Szállítók", CreatedCount = 0, UpdatedCount = 0, CsvRowCount = 0 };
         }
     }
 
@@ -152,21 +155,22 @@ public sealed class SyncJob : ITickerFunction
         var totalCreated = results.Sum(r => r.CreatedCount);
         var totalUpdated = results.Sum(r => r.UpdatedCount);
         var totalProcessed = results.Sum(r => r.TotalCount);
+        var totalCsvRows = results.Sum(r => r.CsvRowCount);
 
         var summary = new StringBuilder();
         summary.AppendLine();
-        summary.AppendLine("╔════════════════════════════════════════════════════════════════════╗");
-        summary.AppendLine("║           NAPI SZINKRONIZÁCIÓ ÖSSZEFOGLALÁSA                       ║");
-        summary.AppendLine("╠════════════════════════════════════════════════════════════════════╣");
+        summary.AppendLine("╔═════════════════════════════════════════════════════════════════════════════════════╗");
+        summary.AppendLine("║                     NAPI SZINKRONIZÁCIÓ ÖSSZEFOGLALÁSA                              ║");
+        summary.AppendLine("╠═════════════════════════════════════════════════════════════════════════════════════╣");
         
         foreach (var result in results)
         {
-            summary.AppendLine($"║ {result.EntityType,-20} │ Új: {result.CreatedCount,5} │ Módosított: {result.UpdatedCount,5} │ Össz: {result.TotalCount,5} ║");
+            summary.AppendLine($"║ {result.EntityType,-20} │ Új: {result.CreatedCount,5} │ Módosított: {result.UpdatedCount,5} │ Össz: {result.TotalCount,5} │ CSV sor: {result.CsvRowCount,5} ║");
         }
         
-        summary.AppendLine("╠════════════════════════════════════════════════════════════════════╣");
-        summary.AppendLine($"║ {"ÖSSZESEN",-20} │ Új: {totalCreated,5} │ Módosított: {totalUpdated,5} │ Össz: {totalProcessed,5} ║");
-        summary.AppendLine("╚════════════════════════════════════════════════════════════════════╝");
+        summary.AppendLine("╠═════════════════════════════════════════════════════════════════════════════════════╣");
+        summary.AppendLine($"║ {"ÖSSZESEN",-20} │ Új: {totalCreated,5} │ Módosított: {totalUpdated,5} │ Össz: {totalProcessed,5} │ CSV sor: {totalCsvRows,5} ║");
+        summary.AppendLine("╚═══════════════════════════════════════════════════════════════════════════════╝");
 
         _logger.LogInformation(summary.ToString());
     }
