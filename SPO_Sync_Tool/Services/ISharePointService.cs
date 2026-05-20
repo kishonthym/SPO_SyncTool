@@ -4,7 +4,7 @@ namespace SPO_Sync_Tool.Services;
 
 public interface ISharePointService
 {
-    Task SyncProductsAsync(IReadOnlyList<Product> products, CancellationToken cancellationToken);
-    Task SyncCustomersAsync(IReadOnlyList<Customer> customers, CancellationToken cancellationToken);
-    Task SyncSuppliersAsync(IReadOnlyList<Supplier> suppliers, CancellationToken cancellationToken);
+    Task<SyncResult> SyncProductsAsync(IReadOnlyList<Product> products, CancellationToken cancellationToken);
+    Task<SyncResult> SyncCustomersAsync(IReadOnlyList<Customer> customers, CancellationToken cancellationToken);
+    Task<SyncResult> SyncSuppliersAsync(IReadOnlyList<Supplier> suppliers, CancellationToken cancellationToken);
 }

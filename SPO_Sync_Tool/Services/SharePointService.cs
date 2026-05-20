@@ -38,9 +38,9 @@ public sealed class SharePointService : ISharePointService
         _retryBaseDelayMs = Math.Max(100, settings.Value.RetryBaseDelayMs);
     }
 
-    public async Task SyncProductsAsync(IReadOnlyList<Product> products, CancellationToken cancellationToken)
+    public async Task<SyncResult> SyncProductsAsync(IReadOnlyList<Product> products, CancellationToken cancellationToken)
     {
-        if (products.Count == 0) return;
+        if (products.Count == 0) return new SyncResult { EntityType = "Termékek", CreatedCount = 0, UpdatedCount = 0 };
 
         try
         {
@@ -68,6 +68,8 @@ public sealed class SharePointService : ISharePointService
                 .ToDictionary(i => i[Products.Fields.ProductCode]?.ToString() ?? string.Empty);
             var batch = context.NewBatch();
             var pendingOperations = 0;
+            var processed = 0;
+            var total = products.Count;
 
             foreach (var product in products)
             {
@@ -109,10 +111,14 @@ public sealed class SharePointService : ISharePointService
                     pendingOperations = 0;
                 }
 
-                if ((created + updated) % _progressLogInterval == 0)
+                processed++;
+
+                if (processed % _progressLogInterval == 0 || processed == total)
                 {
                     _logger.LogInformation(
-                        "Products sync progress - Created: {Created}, Updated: {Updated}",
+                        "Products sync progress - Processed: {Processed}/{Total}, Created: {Created}, Updated: {Updated}",
+                        processed,
+                        total,
                         created,
                         updated);
                 }
@@ -126,6 +132,8 @@ public sealed class SharePointService : ISharePointService
             _logger.LogInformation(
                 "Products sync complete — Created: {Created}, Updated: {Updated}",
                 created, updated);
+            
+            return new SyncResult { EntityType = "Termékek", CreatedCount = created, UpdatedCount = updated };
         }
         catch (OperationCanceledException)
         {
@@ -138,9 +146,9 @@ public sealed class SharePointService : ISharePointService
         }
     }
 
-    public async Task SyncCustomersAsync(IReadOnlyList<Customer> customers, CancellationToken cancellationToken)
+    public async Task<SyncResult> SyncCustomersAsync(IReadOnlyList<Customer> customers, CancellationToken cancellationToken)
     {
-        if (customers.Count == 0) return;
+        if (customers.Count == 0) return new SyncResult { EntityType = "Vevők", CreatedCount = 0, UpdatedCount = 0 };
 
         try
         {
@@ -168,6 +176,8 @@ public sealed class SharePointService : ISharePointService
                 .ToDictionary(i => i[Customers.Fields.CustomerCode]?.ToString() ?? string.Empty);
             var batch = context.NewBatch();
             var pendingOperations = 0;
+            var processed = 0;
+            var total = customers.Count;
 
             foreach (var customer in customers)
             {
@@ -211,10 +221,14 @@ public sealed class SharePointService : ISharePointService
                     pendingOperations = 0;
                 }
 
-                if ((created + updated) % _progressLogInterval == 0)
+                processed++;
+
+                if (processed % _progressLogInterval == 0 || processed == total)
                 {
                     _logger.LogInformation(
-                        "Customers sync progress - Created: {Created}, Updated: {Updated}",
+                        "Customers sync progress - Processed: {Processed}/{Total}, Created: {Created}, Updated: {Updated}",
+                        processed,
+                        total,
                         created,
                         updated);
                 }
@@ -228,6 +242,8 @@ public sealed class SharePointService : ISharePointService
             _logger.LogInformation(
                 "Customers sync complete — Created: {Created}, Updated: {Updated}",
                 created, updated);
+            
+            return new SyncResult { EntityType = "Vevők", CreatedCount = created, UpdatedCount = updated };
         }
         catch (OperationCanceledException)
         {
@@ -240,9 +256,9 @@ public sealed class SharePointService : ISharePointService
         }
     }
 
-    public async Task SyncSuppliersAsync(IReadOnlyList<Supplier> suppliers, CancellationToken cancellationToken)
+    public async Task<SyncResult> SyncSuppliersAsync(IReadOnlyList<Supplier> suppliers, CancellationToken cancellationToken)
     {
-        if (suppliers.Count == 0) return;
+        if (suppliers.Count == 0) return new SyncResult { EntityType = "Szállítók", CreatedCount = 0, UpdatedCount = 0 };
 
         try
         {
@@ -267,6 +283,8 @@ public sealed class SharePointService : ISharePointService
                 .ToDictionary(i => i[Suppliers.Fields.SupplierCode]?.ToString() ?? string.Empty);
             var batch = context.NewBatch();
             var pendingOperations = 0;
+            var processed = 0;
+            var total = suppliers.Count;
 
             foreach (var supplier in suppliers)
             {
@@ -304,10 +322,14 @@ public sealed class SharePointService : ISharePointService
                     pendingOperations = 0;
                 }
 
-                if ((created + updated) % _progressLogInterval == 0)
+                processed++;
+
+                if (processed % _progressLogInterval == 0 || processed == total)
                 {
                     _logger.LogInformation(
-                        "Suppliers sync progress - Created: {Created}, Updated: {Updated}",
+                        "Suppliers sync progress - Processed: {Processed}/{Total}, Created: {Created}, Updated: {Updated}",
+                        processed,
+                        total,
                         created,
                         updated);
                 }
@@ -321,6 +343,8 @@ public sealed class SharePointService : ISharePointService
             _logger.LogInformation(
                 "Suppliers sync complete — Created: {Created}, Updated: {Updated}",
                 created, updated);
+            
+            return new SyncResult { EntityType = "Szállítók", CreatedCount = created, UpdatedCount = updated };
         }
         catch (OperationCanceledException)
         {

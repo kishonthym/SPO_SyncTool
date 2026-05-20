@@ -1,5 +1,7 @@
+using System.Text;
 using Microsoft.Extensions.Options;
 using SPO_Sync_Tool.Configuration;
+using SPO_Sync_Tool.Models;
 using SPO_Sync_Tool.Services;
 using TickerQ.Utilities.Base;
 using TickerQ.Utilities.Interfaces;
@@ -33,29 +35,33 @@ public sealed class SyncJob : ITickerFunction
 
         _logger.LogInformation("Daily sync started.");
 
-        await SyncProductsAsync(settings, archiveFolder, cancellationToken);
-        await SyncCustomersAsync(settings, archiveFolder, cancellationToken);
-        await SyncSuppliersAsync(settings, archiveFolder, cancellationToken);
+        var results = new List<SyncResult>();
+        results.Add(await SyncProductsAsync(settings, archiveFolder, cancellationToken));
+        results.Add(await SyncCustomersAsync(settings, archiveFolder, cancellationToken));
+        results.Add(await SyncSuppliersAsync(settings, archiveFolder, cancellationToken));
+
+        LogSyncSummary(results);
 
         _logger.LogInformation("Daily sync completed.");
     }
 
-    private async Task SyncProductsAsync(SyncSettings settings, string archiveFolder, CancellationToken ct)
+    private async Task<SyncResult> SyncProductsAsync(SyncSettings settings, string archiveFolder, CancellationToken ct)
     {
         var filePath = Path.Combine(settings.FilePath, settings.ProductsFileName);
         if (!File.Exists(filePath))
         {
             _logger.LogWarning("Products file not found, skipping: {FilePath}", filePath);
-            return;
+            return new SyncResult { EntityType = "Termékek", CreatedCount = 0, UpdatedCount = 0 };
         }
 
         try
         {
             _logger.LogInformation("Updating product code table items started.");
             var products = _csvService.ReadProducts(filePath);
-            await _sharePointService.SyncProductsAsync(products, ct);
+            var result = await _sharePointService.SyncProductsAsync(products, ct);
             MoveToArchive(filePath, archiveFolder, settings.ProductsFileName);
             _logger.LogInformation("Updating product code table items finished. Items processed: {Count}", products.Count);
+            return result;
         }
         catch (OperationCanceledException)
         {
@@ -64,25 +70,27 @@ public sealed class SyncJob : ITickerFunction
         catch (Exception ex)
         {
             _logger.LogError(ex, "Products sync failed for file {FilePath}. File will not be archived.", filePath);
+            return new SyncResult { EntityType = "Termékek", CreatedCount = 0, UpdatedCount = 0 };
         }
     }
 
-    private async Task SyncCustomersAsync(SyncSettings settings, string archiveFolder, CancellationToken ct)
+    private async Task<SyncResult> SyncCustomersAsync(SyncSettings settings, string archiveFolder, CancellationToken ct)
     {
         var filePath = Path.Combine(settings.FilePath, settings.CustomersFileName);
         if (!File.Exists(filePath))
         {
             _logger.LogWarning("Customers file not found, skipping: {FilePath}", filePath);
-            return;
+            return new SyncResult { EntityType = "Vevők", CreatedCount = 0, UpdatedCount = 0 };
         }
 
         try
         {
             _logger.LogInformation("Updating customer code table items started.");
             var customers = _csvService.ReadCustomers(filePath);
-            await _sharePointService.SyncCustomersAsync(customers, ct);
+            var result = await _sharePointService.SyncCustomersAsync(customers, ct);
             MoveToArchive(filePath, archiveFolder, settings.CustomersFileName);
             _logger.LogInformation("Updating customer code table items finished. Items processed: {Count}", customers.Count);
+            return result;
         }
         catch (OperationCanceledException)
         {
@@ -91,25 +99,27 @@ public sealed class SyncJob : ITickerFunction
         catch (Exception ex)
         {
             _logger.LogError(ex, "Customers sync failed for file {FilePath}. File will not be archived.", filePath);
+            return new SyncResult { EntityType = "Vevők", CreatedCount = 0, UpdatedCount = 0 };
         }
     }
 
-    private async Task SyncSuppliersAsync(SyncSettings settings, string archiveFolder, CancellationToken ct)
+    private async Task<SyncResult> SyncSuppliersAsync(SyncSettings settings, string archiveFolder, CancellationToken ct)
     {
         var filePath = Path.Combine(settings.FilePath, settings.SuppliersFileName);
         if (!File.Exists(filePath))
         {
             _logger.LogWarning("Suppliers file not found, skipping: {FilePath}", filePath);
-            return;
+            return new SyncResult { EntityType = "Szállítók", CreatedCount = 0, UpdatedCount = 0 };
         }
 
         try
         {
             _logger.LogInformation("Updating supplier code table items started.");
             var suppliers = _csvService.ReadSuppliers(filePath);
-            await _sharePointService.SyncSuppliersAsync(suppliers, ct);
+            var result = await _sharePointService.SyncSuppliersAsync(suppliers, ct);
             MoveToArchive(filePath, archiveFolder, settings.SuppliersFileName);
             _logger.LogInformation("Updating supplier code table items finished. Items processed: {Count}", suppliers.Count);
+            return result;
         }
         catch (OperationCanceledException)
         {
@@ -118,6 +128,7 @@ public sealed class SyncJob : ITickerFunction
         catch (Exception ex)
         {
             _logger.LogError(ex, "Suppliers sync failed for file {FilePath}. File will not be archived.", filePath);
+            return new SyncResult { EntityType = "Szállítók", CreatedCount = 0, UpdatedCount = 0 };
         }
     }
 
@@ -134,5 +145,29 @@ public sealed class SyncJob : ITickerFunction
         {
             _logger.LogError(ex, "Failed to archive file: {Source}", sourcePath);
         }
+    }
+
+    private void LogSyncSummary(List<SyncResult> results)
+    {
+        var totalCreated = results.Sum(r => r.CreatedCount);
+        var totalUpdated = results.Sum(r => r.UpdatedCount);
+        var totalProcessed = results.Sum(r => r.TotalCount);
+
+        var summary = new StringBuilder();
+        summary.AppendLine();
+        summary.AppendLine("╔═══════════════════════════════════════════════════════════════════════╗");
+        summary.AppendLine("║           NAPI SZINKRONIZÁCIÓ ÖSSZEFOGLALÁSA                          ║");
+        summary.AppendLine("╠═══════════════════════════════════════════════════════════════════════╣");
+        
+        foreach (var result in results)
+        {
+            summary.AppendLine($"║ {result.EntityType,-20} │ Új: {result.CreatedCount,5} │ Módosított: {result.UpdatedCount,5} │ Össz: {result.TotalCount,5} ║");
+        }
+        
+        summary.AppendLine("╠═══════════════════════════════════════════════════════════════════════╣");
+        summary.AppendLine($"║ {"ÖSSZESEN",-20} │ Új: {totalCreated,5} │ Módosított: {totalUpdated,5} │ Össz: {totalProcessed,5} ║");
+        summary.AppendLine("╚═══════════════════════════════════════════════════════════════════════╝");
+
+        _logger.LogInformation(summary.ToString());
     }
 }

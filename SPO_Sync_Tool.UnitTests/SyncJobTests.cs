@@ -19,16 +19,16 @@ public sealed class SyncJobTests : IDisposable
         _tempDir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         Directory.CreateDirectory(_tempDir);
 
-        // Default: all SP sync calls succeed
+        // Default: all SP sync calls succeed and return empty results
         _sharePointService
             .Setup(x => x.SyncProductsAsync(It.IsAny<IReadOnlyList<Product>>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
+            .ReturnsAsync(new SyncResult { EntityType = "Termékek", CreatedCount = 0, UpdatedCount = 0 });
         _sharePointService
             .Setup(x => x.SyncCustomersAsync(It.IsAny<IReadOnlyList<Customer>>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
+            .ReturnsAsync(new SyncResult { EntityType = "Vevők", CreatedCount = 0, UpdatedCount = 0 });
         _sharePointService
             .Setup(x => x.SyncSuppliersAsync(It.IsAny<IReadOnlyList<Supplier>>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
+            .ReturnsAsync(new SyncResult { EntityType = "Szállítók", CreatedCount = 0, UpdatedCount = 0 });
     }
 
     public void Dispose() => Directory.Delete(_tempDir, recursive: true);
