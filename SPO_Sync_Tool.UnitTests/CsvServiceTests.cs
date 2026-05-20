@@ -237,6 +237,69 @@ public sealed class CsvServiceTests : IDisposable
         Assert.Equal("Windows-1250 termék ő ű", resultW1250[0].Title);
     }
 
+    // ── Structural validation ──────────────────────────────────────────────
+
+    [Fact]
+    public void ReadProducts_MissingDelimiter_ThrowsInvalidDataException()
+    {
+        var path = WriteTempCsv("products_missing_delimiter.csv",
+            "Cikkszam;PartnerKod;Megnevezes;Me",
+            "H-0001;AR-123;Broken Row",
+            "H-0002;AR-456;Valid;darab");
+
+        var ex = Assert.Throws<InvalidDataException>(() => _sut.ReadProducts(path));
+
+        Assert.Contains("CSV structure validation failed", ex.Message);
+        Assert.Contains("additional invalid rows may exist", ex.Message);
+    }
+
+    [Fact]
+    public void ReadCustomers_ExtraDelimiter_ThrowsInvalidDataException()
+    {
+        var path = WriteTempCsv("customers_extra_delimiter.csv",
+            "Kod;Nev;Irsz;Helyseg;Utca",
+            "30172;Test Customer;4355;Budapest;Fo utca 1.;EXTRA");
+
+        var ex = Assert.Throws<InvalidDataException>(() => _sut.ReadCustomers(path));
+
+        Assert.Contains("Expected 4 delimiter(s)", ex.Message);
+    }
+
+    [Fact]
+    public void ReadSuppliers_BrokenByAccidentalLineBreak_ThrowsInvalidDataException()
+    {
+        var path = WriteTempCsv("suppliers_broken_line.csv",
+            "Kod;Nev",
+            "1;Supplier One",
+            "2",
+            "Supplier Two",
+            "3;Supplier Three");
+
+        var ex = Assert.Throws<InvalidDataException>(() => _sut.ReadSuppliers(path));
+
+        Assert.Contains("Expected 1 delimiter(s)", ex.Message);
+    }
+
+    [Fact]
+    public void ReadProducts_MoreThanFiveInvalidRows_MessageStatesThatMoreMayExist()
+    {
+        var path = WriteTempCsv("products_many_invalid_rows.csv",
+            "Cikkszam;PartnerKod;Megnevezes;Me",
+            "H-0001;AR-123;Broken",
+            "H-0002;AR-123;Broken",
+            "H-0003;AR-123;Broken",
+            "H-0004;AR-123;Broken",
+            "H-0005;AR-123;Broken",
+            "H-0006;AR-123;Broken",
+            "H-0007;AR-123;Broken");
+
+        var ex = Assert.Throws<InvalidDataException>(() => _sut.ReadProducts(path));
+
+        Assert.Contains("First 5 shown", ex.Message);
+        Assert.Contains("additional invalid rows may exist", ex.Message);
+        Assert.Contains("found 7 invalid row(s)", ex.Message);
+    }
+
     // ── Helpers ─────────────────────────────────────────────────────────────
 
     private string WriteTempCsv(string fileName, params string[] lines)

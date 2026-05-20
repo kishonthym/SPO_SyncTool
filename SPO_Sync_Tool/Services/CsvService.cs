@@ -8,6 +8,8 @@ namespace SPO_Sync_Tool.Services;
 
 public sealed class CsvService : ICsvService
 {
+    private const string CsvDelimiter = ";";
+
     private static readonly Encoding Windows1250;
 
     static CsvService()
@@ -44,10 +46,13 @@ public sealed class CsvService : ICsvService
 
         try
         {
-            using var reader = new StreamReader(filePath, DetectEncoding(filePath));
+            var encoding = DetectEncoding(filePath);
+            ValidateDelimiterConsistency(filePath, encoding);
+
+            using var reader = new StreamReader(filePath, encoding);
             using var csv = new CsvReader(reader, new CsvConfiguration(CultureInfo.InvariantCulture)
             {
-                Delimiter = ";",
+                Delimiter = CsvDelimiter,
                 // Input files often contain literal double quotes in text fields.
                 // NoEscape mode treats quotes as normal characters instead of CSV control chars.
                 Mode = CsvMode.NoEscape,
@@ -68,6 +73,87 @@ public sealed class CsvService : ICsvService
             _logger.LogError(ex, "Error reading CSV file: {FilePath}", filePath);
             throw;
         }
+    }
+
+    private void ValidateDelimiterConsistency(string filePath, Encoding encoding)
+    {
+        var delimiter = CsvDelimiter[0];
+        const int maxSamples = 5;
+        const int maxLineSampleLength = 180;
+
+        using var reader = new StreamReader(filePath, encoding);
+        var header = reader.ReadLine();
+
+        if (header is null)
+        {
+            return;
+        }
+
+        var expectedDelimiterCount = CountDelimiter(header, delimiter);
+        var mismatches = new List<(int lineNumber, int delimiterCount, string sample)>();
+
+        var lineNumber = 1;
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
+        {
+            lineNumber++;
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                continue;
+            }
+
+            var actualDelimiterCount = CountDelimiter(line, delimiter);
+            if (actualDelimiterCount == expectedDelimiterCount)
+            {
+                continue;
+            }
+
+            mismatches.Add((lineNumber, actualDelimiterCount, TruncateForLog(line, maxLineSampleLength)));
+        }
+
+        if (mismatches.Count == 0)
+        {
+            return;
+        }
+
+        var sampleRows = mismatches
+            .Take(maxSamples)
+            .Select(m => $"line {m.lineNumber} (found {m.delimiterCount}): '{m.sample}'")
+            .ToArray();
+
+        _logger.LogError(
+            "CSV delimiter validation failed for {FilePath}. Expected delimiter count: {ExpectedDelimiterCount}. Invalid row count: {InvalidRowCount}. First samples: {SampleRows}",
+            filePath,
+            expectedDelimiterCount,
+            mismatches.Count,
+            sampleRows);
+
+        throw new InvalidDataException(
+            $"CSV structure validation failed for '{filePath}'. Expected {expectedDelimiterCount} delimiter(s) ('{delimiter}') in each non-empty data row, but found {mismatches.Count} invalid row(s). First {Math.Min(maxSamples, mismatches.Count)} shown; additional invalid rows may exist. Samples: {string.Join(" | ", sampleRows)}");
+    }
+
+    private static int CountDelimiter(string line, char delimiter)
+    {
+        var count = 0;
+        foreach (var ch in line)
+        {
+            if (ch == delimiter)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private static string TruncateForLog(string line, int maxLength)
+    {
+        if (line.Length <= maxLength)
+        {
+            return line;
+        }
+
+        return line[..maxLength] + "...";
     }
 
     private static Encoding DetectEncoding(string filePath)
