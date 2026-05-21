@@ -62,6 +62,7 @@ public sealed class SyncJob : ITickerFunction
         catch (Exception ex)
         {
             _logger.LogError(ex, "Products CSV read failed for file {FilePath}.", filePath);
+            MoveToArchive(filePath, archiveFolder, settings.ProductsFileName);
             return new SyncResult
             {
                 EntityType = "Termékek",
@@ -110,6 +111,7 @@ public sealed class SyncJob : ITickerFunction
         catch (Exception ex)
         {
             _logger.LogError(ex, "Customers CSV read failed for file {FilePath}.", filePath);
+            MoveToArchive(filePath, archiveFolder, settings.CustomersFileName);
             return new SyncResult
             {
                 EntityType = "Vevők",
@@ -158,6 +160,7 @@ public sealed class SyncJob : ITickerFunction
         catch (Exception ex)
         {
             _logger.LogError(ex, "Suppliers CSV read failed for file {FilePath}.", filePath);
+            MoveToArchive(filePath, archiveFolder, settings.SuppliersFileName);
             return new SyncResult
             {
                 EntityType = "Szállítók",

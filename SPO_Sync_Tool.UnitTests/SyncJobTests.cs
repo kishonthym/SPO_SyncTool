@@ -131,7 +131,7 @@ public sealed class SyncJobTests : IDisposable
     }
 
     [Fact]
-    public async Task ExecuteAsync_CsvReadFails_DoesNotArchiveSourceFile()
+    public async Task ExecuteAsync_CsvReadFails_ArchivesSourceFile()
     {
         var productsPath = Path.Combine(_tempDir, "products.csv");
         File.WriteAllText(productsPath, "data");
@@ -144,7 +144,7 @@ public sealed class SyncJobTests : IDisposable
 
         await sut.ExecuteAsync(default!, CancellationToken.None);
 
-        Assert.True(File.Exists(productsPath));
+        Assert.False(File.Exists(productsPath));
     }
 
     [Fact]
