@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using SPO_Sync_Tool.Services;
 
 namespace SPO_Sync_Tool.UnitTests;
@@ -247,57 +248,84 @@ public sealed class CsvServiceTests : IDisposable
             "H-0001;AR-123;Broken Row",
             "H-0002;AR-456;Valid;darab");
 
-        var ex = Assert.Throws<InvalidDataException>(() => _sut.ReadProducts(path));
+        var logger = new ListLogger<CsvService>();
+        var sut = new CsvService(logger);
+        var result = sut.ReadProducts(path);
 
-        Assert.Contains("CSV structure validation failed", ex.Message);
-        Assert.Contains("additional invalid rows may exist", ex.Message);
+        Assert.Single(result);
+        Assert.Equal("H-0002", result[0].ProductCode);
+        Assert.Contains(logger.Entries, entry =>
+            entry.LogLevel == LogLevel.Warning &&
+            entry.Message.Contains("Skipping malformed CSV record", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void ReadCustomers_ExtraDelimiter_ThrowsInvalidDataException()
+    public void ReadCustomers_ExtraDelimiter_SkipsInvalidRowAndContinues()
     {
         var path = WriteTempCsv("customers_extra_delimiter.csv",
             "Kod;Nev;Irsz;Helyseg;Utca",
-            "30172;Test Customer;4355;Budapest;Fo utca 1.;EXTRA");
+            "30172;Test Customer;4355;Budapest;Fo utca 1.;EXTRA",
+            "30173;Valid Customer;1111;Gyor;Fo utca 2.");
 
-        var ex = Assert.Throws<InvalidDataException>(() => _sut.ReadCustomers(path));
+        var result = _sut.ReadCustomers(path);
 
-        Assert.Contains("Expected 4 delimiter(s)", ex.Message);
+        Assert.Single(result);
+        Assert.Equal("30173", result[0].CustomerCode);
     }
 
     [Fact]
-    public void ReadSuppliers_BrokenByAccidentalLineBreak_ThrowsInvalidDataException()
+    public void ReadSuppliers_BrokenByAccidentalLineBreak_ReconstructsWithoutLosingNextRecord()
     {
         var path = WriteTempCsv("suppliers_broken_line.csv",
             "Kod;Nev",
             "1;Supplier One",
             "2",
-            "Supplier Two",
+            ";Supplier Two",
             "3;Supplier Three");
 
-        var ex = Assert.Throws<InvalidDataException>(() => _sut.ReadSuppliers(path));
+        var result = _sut.ReadSuppliers(path);
 
-        Assert.Contains("Expected 1 delimiter(s)", ex.Message);
+        Assert.Equal(3, result.Count);
+        Assert.Equal("1", result[0].SupplierCode);
+        Assert.Equal("Supplier One", result[0].Title);
+        Assert.Equal("2", result[1].SupplierCode);
+        Assert.Equal("Supplier Two", result[1].Title);
+        Assert.Equal("3", result[2].SupplierCode);
+        Assert.Equal("Supplier Three", result[2].Title);
     }
 
     [Fact]
-    public void ReadProducts_MoreThanFiveInvalidRows_MessageStatesThatMoreMayExist()
+    public void ReadProducts_BrokenAcrossMultiplePhysicalLines_ReconstructsWithSingleSpaces()
     {
-        var path = WriteTempCsv("products_many_invalid_rows.csv",
+        var path = WriteTempCsv("products_multiline.csv",
+            "Cikkszam;PartnerKod;Megnevezes;Me",
+            "H-0001;AR-123;Elso sor",
+            "masodik sor",
+            ";darab",
+            "H-0002;AR-456;Valid;liter");
+
+        var result = _sut.ReadProducts(path);
+
+        Assert.Equal(2, result.Count);
+        Assert.Equal("Elso sor masodik sor", result[0].Title);
+        Assert.Equal("darab", result[0].Me);
+        Assert.Equal("H-0002", result[1].ProductCode);
+    }
+
+    [Fact]
+    public void ReadProducts_IncompleteRowBeforeCompleteRow_SkipsBrokenRowWithoutConsumingValidOne()
+    {
+        var path = WriteTempCsv("products_skip_broken_before_valid.csv",
             "Cikkszam;PartnerKod;Megnevezes;Me",
             "H-0001;AR-123;Broken",
-            "H-0002;AR-123;Broken",
-            "H-0003;AR-123;Broken",
-            "H-0004;AR-123;Broken",
-            "H-0005;AR-123;Broken",
-            "H-0006;AR-123;Broken",
-            "H-0007;AR-123;Broken");
+            "H-0002;AR-456;Valid;darab",
+            "H-0003;AR-789;Also Valid;liter");
 
-        var ex = Assert.Throws<InvalidDataException>(() => _sut.ReadProducts(path));
+        var result = _sut.ReadProducts(path);
 
-        Assert.Contains("First 5 shown", ex.Message);
-        Assert.Contains("additional invalid rows may exist", ex.Message);
-        Assert.Contains("found 7 invalid row(s)", ex.Message);
+        Assert.Equal(2, result.Count);
+        Assert.Equal("H-0002", result[0].ProductCode);
+        Assert.Equal("H-0003", result[1].ProductCode);
     }
 
     // ── Helpers ─────────────────────────────────────────────────────────────
@@ -315,4 +343,25 @@ public sealed class CsvServiceTests : IDisposable
         File.WriteAllText(path, string.Join("\r\n", lines) + "\r\n", encoding);
         return path;
     }
+
+    private sealed class ListLogger<T> : ILogger<T>
+    {
+        public List<LogEntry> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            Entries.Add(new LogEntry(logLevel, formatter(state, exception)));
+        }
+    }
+
+    private sealed record LogEntry(LogLevel LogLevel, string Message);
 }

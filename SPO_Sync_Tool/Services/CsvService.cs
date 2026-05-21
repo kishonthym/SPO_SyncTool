@@ -47,9 +47,13 @@ public sealed class CsvService : ICsvService
         try
         {
             var encoding = DetectEncoding(filePath);
-            ValidateDelimiterConsistency(filePath, encoding);
+            var normalizedCsv = NormalizeCsvRecords(filePath, encoding);
+            if (normalizedCsv is null)
+            {
+                return [];
+            }
 
-            using var reader = new StreamReader(filePath, encoding);
+            using var reader = new StringReader(normalizedCsv);
             using var csv = new CsvReader(reader, new CsvConfiguration(CultureInfo.InvariantCulture)
             {
                 Delimiter = CsvDelimiter,
@@ -75,61 +79,168 @@ public sealed class CsvService : ICsvService
         }
     }
 
-    private void ValidateDelimiterConsistency(string filePath, Encoding encoding)
+    private string? NormalizeCsvRecords(string filePath, Encoding encoding)
     {
         var delimiter = CsvDelimiter[0];
-        const int maxSamples = 5;
-        const int maxLineSampleLength = 180;
 
         using var reader = new StreamReader(filePath, encoding);
         var header = reader.ReadLine();
 
         if (header is null)
         {
-            return;
+            return null;
         }
 
         var expectedDelimiterCount = CountDelimiter(header, delimiter);
-        var mismatches = new List<(int lineNumber, int delimiterCount, string sample)>();
+        var dataLines = new List<(int lineNumber, string content)>();
 
         var lineNumber = 1;
         string? line;
         while ((line = reader.ReadLine()) is not null)
         {
             lineNumber++;
-            if (string.IsNullOrWhiteSpace(line))
-            {
-                continue;
-            }
-
-            var actualDelimiterCount = CountDelimiter(line, delimiter);
-            if (actualDelimiterCount == expectedDelimiterCount)
-            {
-                continue;
-            }
-
-            mismatches.Add((lineNumber, actualDelimiterCount, TruncateForLog(line, maxLineSampleLength)));
+            dataLines.Add((lineNumber, line));
         }
 
-        if (mismatches.Count == 0)
+        var normalizedRecords = ReconstructLogicalRecords(filePath, dataLines, expectedDelimiterCount, delimiter);
+        var builder = new StringBuilder();
+        builder.AppendLine(header);
+
+        foreach (var record in normalizedRecords)
         {
-            return;
+            builder.AppendLine(record);
         }
 
-        var sampleRows = mismatches
-            .Take(maxSamples)
-            .Select(m => $"line {m.lineNumber} (found {m.delimiterCount}): '{m.sample}'")
-            .ToArray();
+        return builder.ToString();
+    }
 
-        _logger.LogError(
-            "CSV delimiter validation failed for {FilePath}. Expected delimiter count: {ExpectedDelimiterCount}. Invalid row count: {InvalidRowCount}. First samples: {SampleRows}",
+    private List<string> ReconstructLogicalRecords(
+        string filePath,
+        List<(int lineNumber, string content)> dataLines,
+        int expectedDelimiterCount,
+        char delimiter)
+    {
+        var records = new List<string>();
+
+        for (var index = 0; index < dataLines.Count; index++)
+        {
+            var (startLineNumber, content) = dataLines[index];
+            if (string.IsNullOrWhiteSpace(content))
+            {
+                continue;
+            }
+
+            var delimiterCount = CountDelimiter(content, delimiter);
+            if (delimiterCount == expectedDelimiterCount)
+            {
+                if (content[0] == delimiter)
+                {
+                    LogSkippedRecord(filePath, startLineNumber, 1, content, "record starts with a delimiter and cannot be attached to a previous incomplete record");
+                    continue;
+                }
+
+                records.Add(content);
+                continue;
+            }
+
+            if (delimiterCount > expectedDelimiterCount)
+            {
+                LogSkippedRecord(filePath, startLineNumber, 1, content, $"found {delimiterCount} delimiters instead of {expectedDelimiterCount}");
+                continue;
+            }
+
+            var mergedRecord = content;
+            var consumedLineCount = 1;
+            var mergedDelimiterCount = delimiterCount;
+            var cursor = index + 1;
+            var reconstructed = false;
+            var skipReason = "end of file reached before record became complete";
+
+            while (mergedDelimiterCount < expectedDelimiterCount && cursor < dataLines.Count)
+            {
+                var (_, nextContent) = dataLines[cursor];
+                if (string.IsNullOrWhiteSpace(nextContent))
+                {
+                    mergedRecord = AppendBrokenLine(mergedRecord, nextContent, delimiter);
+                    consumedLineCount++;
+                    cursor++;
+                    continue;
+                }
+
+                var nextDelimiterCount = CountDelimiter(nextContent, delimiter);
+                if (nextDelimiterCount == expectedDelimiterCount && nextContent[0] != delimiter)
+                {
+                    skipReason = "next physical line is already a complete record";
+                    break;
+                }
+
+                if (mergedDelimiterCount + nextDelimiterCount > expectedDelimiterCount)
+                {
+                    skipReason = $"appending the next physical line would exceed {expectedDelimiterCount} delimiters";
+                    break;
+                }
+
+                mergedRecord = AppendBrokenLine(mergedRecord, nextContent, delimiter);
+                mergedDelimiterCount += nextDelimiterCount;
+                consumedLineCount++;
+                cursor++;
+
+                if (mergedDelimiterCount == expectedDelimiterCount)
+                {
+                    reconstructed = true;
+                }
+            }
+
+            if (reconstructed)
+            {
+                records.Add(mergedRecord);
+                _logger.LogInformation(
+                    "Reconstructed CSV record in {FilePath} starting at physical line {LineNumber} using {PhysicalLineCount} physical lines. Sample: {Sample}",
+                    filePath,
+                    startLineNumber,
+                    consumedLineCount,
+                    TruncateForLog(mergedRecord, 180));
+
+                index += consumedLineCount - 1;
+                continue;
+            }
+
+            LogSkippedRecord(filePath, startLineNumber, consumedLineCount, mergedRecord, skipReason);
+            index += consumedLineCount - 1;
+        }
+
+        return records;
+    }
+
+    private void LogSkippedRecord(string filePath, int startLineNumber, int physicalLineCount, string content, string reason)
+    {
+        _logger.LogWarning(
+            "Skipping malformed CSV record in {FilePath} starting at physical line {LineNumber} after {PhysicalLineCount} physical lines. Reason: {Reason}. Sample: {Sample}",
             filePath,
-            expectedDelimiterCount,
-            mismatches.Count,
-            sampleRows);
+            startLineNumber,
+            physicalLineCount,
+            reason,
+            TruncateForLog(content, 180));
+    }
 
-        throw new InvalidDataException(
-            $"CSV structure validation failed for '{filePath}'. Expected {expectedDelimiterCount} delimiter(s) ('{delimiter}') in each non-empty data row, but found {mismatches.Count} invalid row(s). First {Math.Min(maxSamples, mismatches.Count)} shown; additional invalid rows may exist. Samples: {string.Join(" | ", sampleRows)}");
+    private static string AppendBrokenLine(string current, string next, char delimiter)
+    {
+        if (string.IsNullOrEmpty(next))
+        {
+            return current + " ";
+        }
+
+        if (current.Length == 0)
+        {
+            return next;
+        }
+
+        if (current[^1] == delimiter || next[0] == delimiter)
+        {
+            return current + next;
+        }
+
+        return current + " " + next;
     }
 
     private static int CountDelimiter(string line, char delimiter)
