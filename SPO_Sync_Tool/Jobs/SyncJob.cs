@@ -54,10 +54,28 @@ public sealed class SyncJob : ITickerFunction
             return new SyncResult { EntityType = "Termékek", CreatedCount = 0, UpdatedCount = 0, CsvRowCount = 0 };
         }
 
+        IReadOnlyList<Product> products;
+        try
+        {
+            products = _csvService.ReadProducts(filePath);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Products CSV read failed for file {FilePath}.", filePath);
+            return new SyncResult
+            {
+                EntityType = "Termékek",
+                CreatedCount = 0,
+                UpdatedCount = 0,
+                CsvRowCount = 0,
+                HasCsvError = true,
+                CsvErrorMessage = ex.Message
+            };
+        }
+
         try
         {
             _logger.LogInformation("Updating product code table items started.");
-            var products = _csvService.ReadProducts(filePath);
             var result = await _sharePointService.SyncProductsAsync(products, ct);
             result.CsvRowCount = products.Count;
             MoveToArchive(filePath, archiveFolder, settings.ProductsFileName);
@@ -84,10 +102,28 @@ public sealed class SyncJob : ITickerFunction
             return new SyncResult { EntityType = "Vevők", CreatedCount = 0, UpdatedCount = 0, CsvRowCount = 0 };
         }
 
+        IReadOnlyList<Customer> customers;
+        try
+        {
+            customers = _csvService.ReadCustomers(filePath);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Customers CSV read failed for file {FilePath}.", filePath);
+            return new SyncResult
+            {
+                EntityType = "Vevők",
+                CreatedCount = 0,
+                UpdatedCount = 0,
+                CsvRowCount = 0,
+                HasCsvError = true,
+                CsvErrorMessage = ex.Message
+            };
+        }
+
         try
         {
             _logger.LogInformation("Updating customer code table items started.");
-            var customers = _csvService.ReadCustomers(filePath);
             var result = await _sharePointService.SyncCustomersAsync(customers, ct);
             result.CsvRowCount = customers.Count;
             MoveToArchive(filePath, archiveFolder, settings.CustomersFileName);
@@ -114,10 +150,28 @@ public sealed class SyncJob : ITickerFunction
             return new SyncResult { EntityType = "Szállítók", CreatedCount = 0, UpdatedCount = 0, CsvRowCount = 0 };
         }
 
+        IReadOnlyList<Supplier> suppliers;
+        try
+        {
+            suppliers = _csvService.ReadSuppliers(filePath);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Suppliers CSV read failed for file {FilePath}.", filePath);
+            return new SyncResult
+            {
+                EntityType = "Szállítók",
+                CreatedCount = 0,
+                UpdatedCount = 0,
+                CsvRowCount = 0,
+                HasCsvError = true,
+                CsvErrorMessage = ex.Message
+            };
+        }
+
         try
         {
             _logger.LogInformation("Updating supplier code table items started.");
-            var suppliers = _csvService.ReadSuppliers(filePath);
             var result = await _sharePointService.SyncSuppliersAsync(suppliers, ct);
             result.CsvRowCount = suppliers.Count;
             MoveToArchive(filePath, archiveFolder, settings.SuppliersFileName);
@@ -156,21 +210,33 @@ public sealed class SyncJob : ITickerFunction
         var totalUpdated = results.Sum(r => r.UpdatedCount);
         var totalProcessed = results.Sum(r => r.TotalCount);
         var totalCsvRows = results.Sum(r => r.CsvRowCount);
+        var csvErrorCount = results.Count(r => r.HasCsvError);
 
         var summary = new StringBuilder();
         summary.AppendLine();
-        summary.AppendLine("╔═════════════════════════════════════════════════════════════════════════════════════╗");
-        summary.AppendLine("║                     NAPI SZINKRONIZÁCIÓ ÖSSZEFOGLALÁSA                              ║");
-        summary.AppendLine("╠═════════════════════════════════════════════════════════════════════════════════════╣");
+        summary.AppendLine("╔═════════════════════════════════════════════════════════════════════════════════════════════════╗");
+        summary.AppendLine("║                          NAPI SZINKRONIZÁCIÓ ÖSSZEFOGLALÁSA                                   ║");
+        summary.AppendLine("╠═════════════════════════════════════════════════════════════════════════════════════════════════╣");
         
         foreach (var result in results)
         {
-            summary.AppendLine($"║ {result.EntityType,-20} │ Új: {result.CreatedCount,5} │ Módosított: {result.UpdatedCount,5} │ Össz: {result.TotalCount,5} │ CSV sor: {result.CsvRowCount,5} ║");
+            var status = result.HasCsvError ? "CSV HIBA" : "OK";
+            summary.AppendLine($"║ {result.EntityType,-20} │ Új: {result.CreatedCount,5} │ Módosított: {result.UpdatedCount,5} │ Össz: {result.TotalCount,5} │ CSV sor: {result.CsvRowCount,5} │ Állapot: {status,-8} ║");
         }
         
-        summary.AppendLine("╠═════════════════════════════════════════════════════════════════════════════════════╣");
-        summary.AppendLine($"║ {"ÖSSZESEN",-20} │ Új: {totalCreated,5} │ Módosított: {totalUpdated,5} │ Össz: {totalProcessed,5} │ CSV sor: {totalCsvRows,5} ║");
-        summary.AppendLine("╚═══════════════════════════════════════════════════════════════════════════════╝");
+        summary.AppendLine("╠═════════════════════════════════════════════════════════════════════════════════════════════════╣");
+        summary.AppendLine($"║ {"ÖSSZESEN",-20} │ Új: {totalCreated,5} │ Módosított: {totalUpdated,5} │ Össz: {totalProcessed,5} │ CSV sor: {totalCsvRows,5} │ CSV hiba: {csvErrorCount,3} ║");
+        summary.AppendLine("╚═════════════════════════════════════════════════════════════════════════════════════════════════╝");
+
+        var csvErrors = results.Where(r => r.HasCsvError).ToList();
+        if (csvErrors.Count > 0)
+        {
+            summary.AppendLine("CSV hiba részletek:");
+            foreach (var error in csvErrors)
+            {
+                summary.AppendLine($"- {error.EntityType}: {error.CsvErrorMessage}");
+            }
+        }
 
         _logger.LogInformation(summary.ToString());
     }
