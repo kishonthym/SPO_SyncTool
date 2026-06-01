@@ -1,0 +1,41 @@
+SPO Sync Tool
+
+1.	Azure – SharePoint konfiguráció
+1.1.	Microsoft Entra ID konfiguráció:
+Környezetenként szükséges egy X.509 tanúsítvány a Windows Certificate Store-ba, amelyet a kommunikációhoz fogunk használni. A publikus (.CER) fájlt és a thumbprint-et ki kell exportálni (APPLICATION_CERTIFICATE_THUMBPRINT).
+App registration létrehozása, néven kívül minden érték default.
+Manage > Authentication fül
+-	Fel kell venni egy új platformot
+o	Add a platform gomb
+o	Mobile and desktop applications gomb
+o	Custom redirect URIs: http://localhost
+o	Configure gomb
+-	Advanced Settings > Enable the following mobile and desktop flows mező értékét Yes-re kell állítani
+Manage > API Permissions fül
+Add a permission gomb > Microsoft Graph>Delegated vagy Application Permissions, a lenti típusnak megfelelően:
+•	Szükséges jogosultságok (API permissions):
+o	SharePoint
+	Sites.Selected (Application permissions)
+•	Jogosultságok felvétele után Grant admin consent for {Company} gombbal a jogosultságok jóváhagyása szükséges.
+•	A tanúsítvány publikus állományát (.CER) fel kell tölteni a CManage>Certificates & secrets > Certificates>Upload certificate gomb.
+
+Az App Registration-höz tartozó, az Overview menüpontban látható Application (client) ID (továbbiakban APPLICATION_CLIENT_ID) és Directory (tenant) ID (továbbiakban APPLICATION_TENANT_ID) azonosítókat fel kell jegyezni a konfigurációhoz.
+
+
+
+1.2.	SharePoint konfiguráció (PowerShell):
+Az alábbi parancsok kiadásához szükség lesz 7-es verziójú PowerShell-re, azon belül pedig a PnP.PowerShell modulra. A fejlesztő környezet konfigurációja során a 3.1.0 verziót használtuk.
+ 
+Előfeltételek:
+•	Az alábbi utasításokat olyan felhasználónak kell végrehajtania, akinek full control jogosultsága van a konfigurálni kívánt SharePoint site-ra. (Ha még nincs ilyen, akkor a fenti app reg létrehozási folyamatot kell megismételni az alábbi jogosultságokkal.
+•	Továbbá szükség lesz egy olyan App Registration Client ID azonosítójára (továbbiakban CLIENT_ID_FOR_INSTALL), amely full control jogosultságot biztosít a konfigurálni kívánt SP site-hoz (API permissions > SharePoint > 
+•	Szükséges jogosultságok:
+•	AllSites.FullControl (Delegated) 
+•	Sites.FullControl.All (Application)
+ 
+Futtatandó utasítások:
+•	Connect-PnPOnline -Url SP_URL -Interactive -ClientId CLIENT_ID_FOR_INSTALL
+(a felugró ablakban be kell jelentkezni, majd visszatérni a terminálhoz)
+•	Grant-PnPAzureADAppSitePermission -AppId APPLICATION_CLIENT_ID -Site SP_URL -Permissions FullControl -DisplayName "SPO Site.Selected permission for Azure Function"
+
+

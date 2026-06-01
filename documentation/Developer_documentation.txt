@@ -1,0 +1,220 @@
+================================================================================
+  SPO SYNC TOOL – FEJLESZTŐI DOKUMENTÁCIÓ
+  Verzió: 1.0  |  Dátum: 2026-06-01  |  Platform: .NET 10 Windows Service
+================================================================================
+
+
+1. ÁTTEKINTÉS
+─────────────
+Az SPO Sync Tool egy .NET 10 alapú Windows Service, amely naponta automatikusan
+szinkronizálja az ERP-rendszerből exportált CSV-fájlok tartalmát három SharePoint
+Online listába: Cikkek (termékek), Vevők (ügyfelek), Szállítók.
+
+A szinkronizáció create-or-update logikával működik: ha egy rekord kulcsmező
+alapján már létezik a SharePoint-listában, frissíti azt; ha nem létezik, létrehozza.
+Törlés nem történik – az elavult rekordok megőrződnek a listában.
+
+
+2. TECHNOLÓGIAI KÉSZLET
+───────────────────────
+  • .NET 10 Worker Service  –  háttérszolgáltatás-keretrendszer
+  • TickerQ 10              –  cron-alapú ütemezés
+  • PnP.Core 1.15 +
+    PnP.Core.Auth           –  SharePoint Online hozzáférés (app-only)
+  • Azure.Identity          –  tanúsítványalapú Entra-hitelesítés
+  • CsvHelper 33            –  CSV beolvasás és mezőmapping
+  • Serilog                 –  strukturált naplózás (konzol + fájl)
+  • IOptions<T>             –  minden beállítás appsettings.json-ból
+
+Csomagok a SPO_Sync_Tool/SPO_Sync_Tool.csproj fájlban.
+
+
+3. PROJEKT STRUKTÚRA
+────────────────────
+  SPO_Sync_Tool/
+  ├── Program.cs                     DI-konfiguráció, host indítás
+  ├── Worker.cs                      BackgroundService (startup logolás)
+  ├── appsettings.json               Fejlesztői konfiguráció (sablon)
+  ├── appsettings.Production.json    Éles konfiguráció
+  │
+  ├── Configuration/
+  │   ├── SyncSettings.cs            Szinkronizáció beállításai (IOptions<T>)
+  │   ├── SharePointSettings.cs      SharePoint/Entra beállítások (IOptions<T>)
+  │   └── SharePointConstants.cs     SP listanév- és mezőnév-konstansok
+  │
+  ├── Jobs/
+  │   └── SyncJob.cs                 TickerQ ütemezett feladat (fő logika)
+  │
+  ├── Models/
+  │   ├── Product.cs                 Termék modell + CsvHelper mapping
+  │   ├── Customer.cs                Vevő modell + CsvHelper mapping
+  │   ├── Supplier.cs                Szállító modell + CsvHelper mapping
+  │   └── SyncResult.cs             Szinkronizáció eredményének összesítője
+  │
+  └── Services/
+      ├── ICsvService.cs / CsvService.cs           CSV beolvasás
+      └── ISharePointService.cs / SharePointService.cs  SP műveletek
+
+
+4. FŐBB FUNKCIÓK
+────────────────
+
+4.1  Ütemezés
+  A TickerQ könyvtár cron-kifejezéssel futtatja a SyncJob-ot naponta egyszer.
+  Az időpont az appsettings.json StartHour és StartMinute értékeiből épül fel
+  (pl. StartHour=2, StartMinute=0 → "0 2 * * *", azaz hajnali 2:00).
+
+4.2  CSV beolvasás (CsvService)
+  • Kódolás: Windows-1250 (automatikus detektálás BOM alapján, fallback W1250)
+  • Elválasztó: pontosvessző (;)
+  • Mezők pozíció szerint vannak leképezve (Index(0), Index(1), ...)
+  • Hiányzó fájl esetén csak WARNING naplóbejegyzés, a szinkronizáció folytatódik
+  • CSV-hiba esetén a fájl archiválásra kerül, de a szinkronizáció nem áll le
+
+4.3  SharePoint szinkronizáció (SharePointService)
+  • Hitelesítés: Entra App Registration, tanúsítványalapú (app-only)
+  • SDK: PnP.Core, GraphFirst=false (REST API)
+  • Lekérdezés: CAML Query lapozással (QueryPageSize soronként)
+  • Írás: kötegelt batch műveletek (BatchSize rekordnként)
+  • Kulcsmező szerinti create-or-update minden entitásnál:
+      Termékek  → kulcs: ProductCode
+      Vevők     → kulcs: VevoKod
+      Szállítók → kulcs: SzallitoKod
+  • Hibák esetén exponenciális visszalépéssel újrapróbál (MaxRetryAttempts)
+
+4.4  Archiválás
+  Sikeres szinkronizáció után a feldolgozott CSV-fájlok automatikusan
+  áthelyeződnek az {FilePath}\Archive\{yyyyMMddHHmm}\ almappába.
+  Ha a szinkronizáció SharePoint-hibával végződik, a fájl NEM archiválódik
+  (hogy a következő futásnál újra feldolgozásra kerülhessen).
+
+4.5  Összefoglaló napló
+  Minden futás végén a log tartalmaz egy táblázatos összefoglalót:
+    – Entitásonként: új rekordok, módosított rekordok, összes sor, CSV-sorok
+    – Teljes összesítés és CSV-hibák felsorolása
+
+4.6  Naplózás (Serilog)
+  • Konzolra és forgó naplófájlba ír (Log/log.txt, napi rotáció)
+  • Megőrzési idő: 14 nap (retainedFileCountLimit)
+  • Szint: alapértelmezetten Information; Microsoft/System namespace → Warning
+  • A szint és a kimenetek az appsettings.json Serilog szekciójában
+    szabadon átállíthatók újrafordítás nélkül
+
+
+5. KONFIGURÁCIÓ (appsettings.json)
+────────────────────────────────────
+
+5.1  SyncSettings szekció
+  ┌─────────────────────────┬────────────────────────────────────────────────────┐
+  │ Kulcs                   │ Leírás                                             │
+  ├─────────────────────────┼────────────────────────────────────────────────────┤
+  │ SpsUrl                  │ SharePoint site URL                                │
+  │                         │  pl. https://tenant.sharepoint.com/sites/sitename  │
+  │ FilePath                │ Bemeneti CSV-fájlok mappája (pl. C:\Data)          │
+  │ ProductsFileName        │ Termék CSV fájlneve (pl. Hofi_Cikk_CSV_Export.csv) │
+  │ CustomersFileName       │ Vevő CSV fájlneve                                  │
+  │ SuppliersFileName       │ Szállító CSV fájlneve                              │
+  │ StartHour               │ Napi futás órája (0–23, default: 2)                │
+  │ StartMinute             │ Napi futás perce (0–59, default: 0)                │
+  │ SharePointBatchSize     │ Kötegméret SP íráshoz (default: 100)               │
+  │ SharePointQueryPageSize │ Lapméret SP lekérdezéshez (default: 400)           │
+  │ ProgressLogInterval     │ Logolás gyakorisága rekordszám szerint (default:100)│
+  │ MaxRetryAttempts        │ Újrapróbálkozások száma hiba esetén (default: 3)   │
+  │ RetryBaseDelayMs        │ Alap várakozás ms-ban újrapróbáláshoz (default:500)│
+  └─────────────────────────┴────────────────────────────────────────────────────┘
+
+5.2  Azure szekció
+  ┌──────────────────────────┬────────────────────────────────────────────────────┐
+  │ Kulcs                    │ Leírás                                             │
+  ├──────────────────────────┼────────────────────────────────────────────────────┤
+  │ TenantId                 │ Azure AD bérlő azonosítója (GUID)                  │
+  │ ClientId                 │ Entra App Registration alkalmazásazonosítója (GUID)│
+  │ CertificateThumbprint    │ Windows tanúsítványtár ujjlenyomata (thumbprint)   │
+  └──────────────────────────┴────────────────────────────────────────────────────┘
+
+  A tanúsítványt a Windows tanúsítványtárba kell telepíteni:
+    LocalMachine\My  (elsődleges)  –  VAGY–  CurrentUser\My  (fallback)
+  Az alkalmazás indításkor automatikusan megkeresi mindkét helyen.
+
+  FONTOS: Az éles értékeket az appsettings.Production.json fájlba kell írni,
+  amelyet NEM szabad verziókezelőbe commitolni (titkos adatok védelme).
+  Alternatíva: környezeti változók (pl. SharePoint__TenantId=...).
+
+5.3  Serilog szekció
+  A naplózás szintje és céljai (konzol, fájl, egyéb sinks) az
+  appsettings.json Serilog szekciójában állíthatók, pl.:
+
+    "Serilog": {
+      "MinimumLevel": { "Default": "Information" },
+      "WriteTo": [
+        { "Name": "Console" },
+        { "Name": "File", "Args": { "path": "Log/log.txt",
+            "rollingInterval": "Day", "retainedFileCountLimit": 14 } }
+      ]
+    }
+
+
+6. SHAREPOINT LISTA- ÉS MEZŐMAPPING
+─────────────────────────────────────
+
+6.1  Termékek (lista: "Cikkek")
+  CSV oszlop (pozíció)    →  SharePoint mező
+  ─────────────────────────────────────────────
+  0  (CikkKod)            →  ProductCode        ← kulcsmező
+  1  (PartnerCikkKod)     →  PartnerProdCode
+  2  (Megnevezés)         →  Title
+  3  (Me)                 →  Me
+  (nincs CSV-ben)         →  Deleted            (logikai törlés jelzője)
+
+6.2  Vevők (lista: "Vevok")
+  CSV oszlop (pozíció)    →  SharePoint mező
+  ─────────────────────────────────────────────
+  0  (VevoKod)            →  VevoKod            ← kulcsmező
+  1  (Megnevezés)         →  Title
+  2  (Irányítószám)       →  Zip
+  3  (Település)          →  Settlement
+  4  (Cím)                →  Address
+  (nincs CSV-ben)         →  Deleted
+
+6.3  Szállítók (lista: "Szallitok")
+  CSV oszlop (pozíció)    →  SharePoint mező
+  ─────────────────────────────────────────────
+  0  (SzallitoKod)        →  SzallitoKod        ← kulcsmező
+  1  (Megnevezés)         →  Title
+  (nincs CSV-ben)         →  Deleted
+
+  A listanév- és mezőnév-konstansok egyetlen helyen találhatók:
+    SPO_Sync_Tool/Configuration/SharePointConstants.cs
+
+
+7. TELEPÍTÉS ÉS ÜZEMELTETÉS
+─────────────────────────────
+
+7.1  Előfeltételek
+  • .NET 10 Runtime telepítve a szerveren
+  • Entra App Registration létrehozva, app-only engedélyek megadva
+    (Sites.Selected vagy Sites.FullControl.All az adott site-ra)
+  • Tanúsítvány feltöltve az App Registration-be és telepítve
+    a szerver Windows tanúsítványtárába (LocalMachine\My)
+
+7.2  Windows Service regisztrálása
+  sc create "SPO Sync Tool" binpath="C:\...\SPO_Sync_Tool.exe"
+  sc start  "SPO Sync Tool"
+
+7.3  Konfiguráció módosítása
+  Az appsettings.Production.json szerkesztése után a service-t
+  újra kell indítani (sc stop / sc start).
+
+7.4  Naplók helye
+  Alapértelmezés: {alkalmazás mappa}\Log\log.txt
+  A naplófájl naponta rotálódik, 14 nap megőrzéssel.
+
+
+8. TESZT PROJEKTEK (áttekintés)
+────────────────────────────────
+  • SPO_Sync_Tool.UnitTests         –  egységtesztek (CsvService, SyncJob logika)
+  • SPO_Sync_Tool.IntegrationTests  –  integrációs tesztek valódi SharePoint-ra
+    (külön appsettings.json szükséges érvényes SP-hozzáféréssel)
+
+
+================================================================================
