@@ -72,7 +72,7 @@ Desktop.ini
 # Secrets
 appsettings.*.json
 !appsettings.json
-!appsettings.Development.json
+!appsettings.Production.json
 
 # Test results
 [Tt]est[Rr]esult*/
