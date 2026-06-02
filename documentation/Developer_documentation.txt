@@ -105,32 +105,54 @@ Csomagok a SPO_Sync_Tool/SPO_Sync_Tool.csproj fájlban.
 ────────────────────────────────────
 
 5.1  SyncSettings szekció
-  ┌─────────────────────────┬────────────────────────────────────────────────────┐
-  │ Kulcs                   │ Leírás                                             │
-  ├─────────────────────────┼────────────────────────────────────────────────────┤
-  │ SpsUrl                  │ SharePoint site URL                                │
-  │                         │  pl. https://tenant.sharepoint.com/sites/sitename  │
-  │ FilePath                │ Bemeneti CSV-fájlok mappája (pl. C:\Data)          │
-  │ ProductsFileName        │ Termék CSV fájlneve (pl. Hofi_Cikk_CSV_Export.csv) │
-  │ CustomersFileName       │ Vevő CSV fájlneve                                  │
-  │ SuppliersFileName       │ Szállító CSV fájlneve                              │
-  │ StartHour               │ Napi futás órája (0–23, default: 2)                │
-  │ StartMinute             │ Napi futás perce (0–59, default: 0)                │
-  │ SharePointBatchSize     │ Kötegméret SP íráshoz (default: 100)               │
-  │ SharePointQueryPageSize │ Lapméret SP lekérdezéshez (default: 400)           │
-  │ ProgressLogInterval     │ Logolás gyakorisága rekordszám szerint (default:100)│
-  │ MaxRetryAttempts        │ Újrapróbálkozások száma hiba esetén (default: 3)   │
-  │ RetryBaseDelayMs        │ Alap várakozás ms-ban újrapróbáláshoz (default:500)│
-  └─────────────────────────┴────────────────────────────────────────────────────┘
 
-5.2  Azure szekció
-  ┌──────────────────────────┬────────────────────────────────────────────────────┐
-  │ Kulcs                    │ Leírás                                             │
-  ├──────────────────────────┼────────────────────────────────────────────────────┤
-  │ TenantId                 │ Azure AD bérlő azonosítója (GUID)                  │
-  │ ClientId                 │ Entra App Registration alkalmazásazonosítója (GUID)│
-  │ CertificateThumbprint    │ Windows tanúsítványtár ujjlenyomata (thumbprint)   │
-  └──────────────────────────┴────────────────────────────────────────────────────┘
+  SpsUrl
+    SharePoint site URL
+    pl. https://tenant.sharepoint.com/sites/sitename
+
+  FilePath
+    Bemeneti CSV-fájlok mappája (pl. C:\Data)
+
+  ProductsFileName
+    Termék CSV fájlneve (pl. Hofi_Cikk_CSV_Export.csv)
+
+  CustomersFileName
+    Vevő CSV fájlneve
+
+  SuppliersFileName
+    Szállító CSV fájlneve
+
+  StartHour
+    Napi futás órája (0-23, default: 2)
+
+  StartMinute
+    Napi futás perce (0-59, default: 0)
+
+  SharePointBatchSize
+    Kötegméret SP íráshoz (default: 100)
+
+  SharePointQueryPageSize
+    Lapméret SP lekérdezéshez (default: 400)
+
+  ProgressLogInterval
+    Logolás gyakorisága rekordszám szerint (default: 100)
+
+  MaxRetryAttempts
+    Újrapróbálkozások száma hiba esetén (default: 3)
+
+  RetryBaseDelayMs
+    Alap várakozás ms-ban újrapróbáláshoz (default: 500)
+
+5.2  SharePoint szekció
+
+  TenantId
+    Azure AD bérlő azonosítója (GUID)
+
+  ClientId
+    Entra App Registration alkalmazásazonosítója (GUID)
+
+  CertificateThumbprint
+    Windows tanúsítványtár ujjlenyomata (thumbprint)
 
   A tanúsítványt a Windows tanúsítványtárba kell telepíteni:
     LocalMachine\My  (elsődleges)  –  VAGY–  CurrentUser\My  (fallback)
@@ -157,31 +179,34 @@ Csomagok a SPO_Sync_Tool/SPO_Sync_Tool.csproj fájlban.
 6. SHAREPOINT LISTA- ÉS MEZŐMAPPING
 ─────────────────────────────────────
 
-6.1  Termékek (lista: "Cikkek")
-  CSV oszlop (pozíció)    →  SharePoint mező
-  ─────────────────────────────────────────────
-  0  (CikkKod)            →  ProductCode        ← kulcsmező
-  1  (PartnerCikkKod)     →  PartnerProdCode
-  2  (Megnevezés)         →  Title
-  3  (Me)                 →  Me
-  (nincs CSV-ben)         →  Deleted            (logikai törlés jelzője)
+6.1  Termékek (SharePoint lista neve: "Cikkek")
 
-6.2  Vevők (lista: "Vevok")
-  CSV oszlop (pozíció)    →  SharePoint mező
-  ─────────────────────────────────────────────
-  0  (VevoKod)            →  VevoKod            ← kulcsmező
-  1  (Megnevezés)         →  Title
-  2  (Irányítószám)       →  Zip
-  3  (Település)          →  Settlement
-  4  (Cím)                →  Address
-  (nincs CSV-ben)         →  Deleted
+  Kulcsmező: ProductCode
 
-6.3  Szállítók (lista: "Szallitok")
-  CSV oszlop (pozíció)    →  SharePoint mező
-  ─────────────────────────────────────────────
-  0  (SzallitoKod)        →  SzallitoKod        ← kulcsmező
-  1  (Megnevezés)         →  Title
-  (nincs CSV-ben)         →  Deleted
+  • CSV oszlop 0 (CikkKod)         -->  ProductCode      [kulcsmező]
+  • CSV oszlop 1 (PartnerCikkKod)  -->  PartnerProdCode
+  • CSV oszlop 2 (Megnevezés)      -->  Title
+  • CSV oszlop 3 (Me)              -->  Me
+  • (nincs CSV-ben)                -->  Deleted          [logikai törlés jelzője]
+
+6.2  Vevők (SharePoint lista neve: "Vevok")
+
+  Kulcsmező: VevoKod
+
+  • CSV oszlop 0 (VevoKod)         -->  VevoKod          [kulcsmező]
+  • CSV oszlop 1 (Megnevezés)      -->  Title
+  • CSV oszlop 2 (Irányítószám)    -->  Zip
+  • CSV oszlop 3 (Település)       -->  Settlement
+  • CSV oszlop 4 (Cím)             -->  Address
+  • (nincs CSV-ben)                -->  Deleted
+
+6.3  Szállítók (SharePoint lista neve: "Szallitok")
+
+  Kulcsmező: SzallitoKod
+
+  • CSV oszlop 0 (SzallitoKod)     -->  SzallitoKod      [kulcsmező]
+  • CSV oszlop 1 (Megnevezés)      -->  Title
+  • (nincs CSV-ben)                -->  Deleted
 
   A listanév- és mezőnév-konstansok egyetlen helyen találhatók:
     SPO_Sync_Tool/Configuration/SharePointConstants.cs

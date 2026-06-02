@@ -39,3 +39,87 @@ Futtatandó utasítások:
 •	Grant-PnPAzureADAppSitePermission -AppId APPLICATION_CLIENT_ID -Site SP_URL -Permissions FullControl -DisplayName "SPO Site.Selected permission for Azure Function"
 
 
+2.	Windows Service telepítése
+
+2.1.	Előfeltételek ellenőrzése
+
+•	.NET 10 Runtime (vagy SDK) telepítve legyen a szerveren.
+    Ellenőrzés: dotnet --list-runtimes
+    Szükséges sor: Microsoft.NETCore.App 10.x.x
+
+•	A tanúsítvány telepítve legyen a szerver Windows tanúsítványtárában.
+    Javasolt helye: Helyi számítógép (LocalMachine) > Személyes (My)
+    Az alkalmazás induláskor automatikusan keresi a thumbprint alapján
+    (LocalMachine\My, majd CurrentUser\My).
+
+•	Az appsettings.Production.json fájlban minden szükséges érték be legyen állítva
+    (lásd a Fejlesztői dokumentáció 5. fejezete).
+
+
+2.2.	Az alkalmazás könyvtárba másolása
+
+1.  Hozzon létre egy mappát a szerveren, ahová a service futtatható állománya kerül.
+    Pl.: C:\Services\SPO_Sync_Tool\
+
+2.  Másolja be az összes publikált fájlt (publish output) ebbe a mappába.
+    A publish futtatható állomány neve: SPO_Sync_Tool.exe
+
+3.  Ellenőrizze, hogy az appsettings.Production.json fájl is ott van a mappában,
+    és hogy a következő értékek helyesen vannak kitöltve:
+
+    SyncSettings:
+      SpsUrl               -> a SharePoint site teljes URL-je
+      FilePath             -> a bemeneti CSV-fájlok mappája a szerveren
+      StartHour / StartMinute -> a napi futás időpontja
+
+    SharePoint:
+      TenantId             -> APPLICATION_TENANT_ID
+      ClientId             -> APPLICATION_CLIENT_ID
+      CertificateThumbprint -> APPLICATION_CERTIFICATE_THUMBPRINT
+
+
+2.3.	Windows Service regisztrálása
+
+Nyisson meg egy emelt jogosultságú (Administrator) parancssort vagy PowerShell-t.
+
+1.  Service létrehozása:
+
+    sc create "SPO Sync Tool" binpath="C:\Services\SPO_Sync_Tool\SPO_Sync_Tool.exe" start=auto
+
+    Paraméterek:
+      "SPO Sync Tool"  -> a service megjelenítési neve (tetszőlegesen módosítható)
+      binpath=         -> az .exe teljes elérési útja (idézőjelek között)
+      start=auto       -> automatikus indítás rendszerinduláskor
+
+2.  (Opcionális) Megjelenítési név és leírás beállítása:
+
+    sc config "SPO Sync Tool" DisplayName= "SPO Sync Tool"
+    sc description "SPO Sync Tool" "Napi CSV szinkronizáció SharePoint Online listákba"
+
+3.  Service elindítása:
+
+    sc start "SPO Sync Tool"
+
+4.  Állapot ellenőrzése:
+
+    sc query "SPO Sync Tool"
+
+    A "STATE" sorban "RUNNING" értéknek kell megjelennie.
+
+
+2.4.	A Service leállítása és eltávolítása (ha szükséges)
+
+    sc stop   "SPO Sync Tool"
+    sc delete "SPO Sync Tool"
+
+
+2.5.	Naplók ellenőrzése
+
+Az alkalmazás naplóit az alábbi helyen lehet megtalálni (alapértelmezett):
+
+    C:\Services\SPO_Sync_Tool\Log\log.txt
+
+A naplófájl naponta rotálódik (log-20260601.txt formátumban),
+és 14 napig őrzi meg a korábbi fájlokat.
+
+
