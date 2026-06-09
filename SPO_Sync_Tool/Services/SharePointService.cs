@@ -439,8 +439,30 @@ public sealed class SharePointService : ISharePointService
 
             try
             {
-                await context.ExecuteAsync(batch);
-                return;
+                await context.ExecuteAsync(batch, throwOnError: false);
+
+                var failed = batch.Requests.Values
+                    .Where(r => (int)r.ResponseHttpStatusCode >= 400)
+                    .ToList();
+
+                if (failed.Count == 0)
+                    return;
+
+                foreach (var req in failed)
+                {
+                    _logger.LogError(
+                        "Batch item failed. HTTP {StatusCode} (SPRequestGuid: {RequestGuid}): {ResponseJson}",
+                        (int)req.ResponseHttpStatusCode,
+                        req.SPRequestGuid,
+                        req.ResponseJson);
+                }
+
+                var firstStatus = failed[0].ResponseHttpStatusCode;
+                var firstMessage = failed[0].ResponseJson ?? string.Empty;
+                throw new HttpRequestException(
+                    $"{failed.Count} batch item(s) failed. First error ({(int)firstStatus}): {firstMessage}",
+                    inner: null,
+                    statusCode: firstStatus);
             }
             catch (Exception ex) when (attempt < _maxRetryAttempts - 1 && IsTransient(ex))
             {
