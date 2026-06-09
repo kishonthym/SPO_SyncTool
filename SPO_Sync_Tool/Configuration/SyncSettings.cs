@@ -10,7 +10,7 @@ public sealed class SyncSettings
     public int StartHour { get; set; } = 2;
     public int StartMinute { get; set; } = 0;
     public int SharePointBatchSize { get; set; } = 100;
-    public int SharePointQueryPageSize { get; set; } = 400;
+    public int SharePointQueryPageSize { get; set; } = 1999;
     public int ProgressLogInterval { get; set; } = 100;
     public int MaxRetryAttempts { get; set; } = 3;
     public int RetryBaseDelayMs { get; set; } = 500;

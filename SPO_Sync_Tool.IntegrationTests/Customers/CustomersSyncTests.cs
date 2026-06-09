@@ -23,16 +23,12 @@ public sealed class CustomersSyncTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        await _fixture.DeleteItemsAsync(ListName, KeyField, TestCustomerCode);
-        await _fixture.DeleteItemsAsync(ListName, KeyField, TestCustomerCode2);
-        await _fixture.DeleteItemsAsync(ListName, KeyField, TestCustomerCode3);
+        await _fixture.DeleteItemsAsync(ListName, KeyField, TestCustomerCode, TestCustomerCode2, TestCustomerCode3);
     }
 
     public async ValueTask DisposeAsync()
     {
-        await _fixture.DeleteItemsAsync(ListName, KeyField, TestCustomerCode);
-        await _fixture.DeleteItemsAsync(ListName, KeyField, TestCustomerCode2);
-        await _fixture.DeleteItemsAsync(ListName, KeyField, TestCustomerCode3);
+        await _fixture.DeleteItemsAsync(ListName, KeyField, TestCustomerCode, TestCustomerCode2, TestCustomerCode3);
     }
 
     // ──────────────────────────────────────────────────────────────────────────

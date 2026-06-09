@@ -37,6 +37,7 @@ namespace SPO_Sync_Tool.IntegrationTests.End2End;
 [Trait("Category", "End2End")]
 public sealed class FullSyncEnd2EndTests
 {
+    //[Fact]
     [Fact(Skip = "End-to-end test requires real SharePoint and CSV files.")]
     public async Task FullSync_RunsAllThreeSteps_WithRealCsvAndSharePoint()
     {

@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using PnP.Core.Model.SharePoint;
+using PnP.Core.QueryModel;
 using PnP.Core.Services;
 using SPO_Sync_Tool.Configuration;
 using SPO_Sync_Tool.Models;
@@ -66,8 +67,7 @@ public sealed class SharePointService : ISharePointService
                                     <RowLimit Paged='TRUE'>{_queryPageSize}</RowLimit>
                                 </View>
                                 """;
-            await LoadAllItemsByCamlQueryPagedAsync(list, productsViewXml, "Products", cancellationToken);
-            var existingProducts = list.Items.AsEnumerable()
+            var existingProducts = (await LoadAllItemsByCamlQueryPagedAsync(list, productsViewXml, "Products", cancellationToken))
                 .ToDictionary(i => i[Products.Fields.ProductCode]?.ToString() ?? string.Empty);
             var batch = context.NewBatch();
             var pendingOperations = 0;
@@ -175,8 +175,7 @@ public sealed class SharePointService : ISharePointService
                                     <RowLimit Paged='TRUE'>{_queryPageSize}</RowLimit>
                                 </View>
                                 """;
-            await LoadAllItemsByCamlQueryPagedAsync(list, customersViewXml, "Customers", cancellationToken);
-            var existingCustomers = list.Items.AsEnumerable()
+            var existingCustomers = (await LoadAllItemsByCamlQueryPagedAsync(list, customersViewXml, "Customers", cancellationToken))
                 .ToDictionary(i => i[Customers.Fields.CustomerCode]?.ToString() ?? string.Empty);
             var batch = context.NewBatch();
             var pendingOperations = 0;
@@ -283,8 +282,7 @@ public sealed class SharePointService : ISharePointService
                                     <RowLimit Paged='TRUE'>{_queryPageSize}</RowLimit>
                                 </View>
                                 """;
-            await LoadAllItemsByCamlQueryPagedAsync(list, suppliersViewXml, "Suppliers", cancellationToken);
-            var existingSuppliers = list.Items.AsEnumerable()
+            var existingSuppliers = (await LoadAllItemsByCamlQueryPagedAsync(list, suppliersViewXml, "Suppliers", cancellationToken))
                 .ToDictionary(i => i[Suppliers.Fields.SupplierCode]?.ToString() ?? string.Empty);
             var batch = context.NewBatch();
             var pendingOperations = 0;
@@ -365,7 +363,7 @@ public sealed class SharePointService : ISharePointService
     private static string Escape(string value) =>
         SecurityElement.Escape(value) ?? string.Empty;
 
-    private async Task LoadAllItemsByCamlQueryPagedAsync(
+    private async Task<List<IListItem>> LoadAllItemsByCamlQueryPagedAsync(
         IList list,
         string viewXml,
         string entity,
@@ -376,9 +374,9 @@ public sealed class SharePointService : ISharePointService
             entity,
             _queryPageSize);
 
+        var allItems = new List<IListItem>();
         string? nextPage = null;
         var pages = 0;
-        var previousCount = 0;
 
         while (true)
         {
@@ -388,35 +386,25 @@ public sealed class SharePointService : ISharePointService
             {
                 ViewXml = viewXml,
                 DatesInUtc = true,
-                AllowIncrementalResults = true,
                 PagingInfo = nextPage
             });
 
             pages++;
 
-            var currentCount = list.Items.Length;
-            var loadedThisPage = currentCount - previousCount;
-
             _logger.LogDebug(
-                "{Entity} preload page {Page} loaded {LoadedThisPage} items (total: {TotalLoaded}).",
+                "{Entity} preload page {Page} loaded (total: {TotalLoaded}).",
                 entity,
                 pages,
-                loadedThisPage,
-                currentCount);
+                list.Items.Length);
 
-            if (loadedThisPage < _queryPageSize)
+            if (list.Items.Length == pages * _queryPageSize)
+            {
+                nextPage = $"Paged=TRUE&p_ID={list.Items.AsRequested().Last().Id}";
+            }
+            else
             {
                 break;
             }
-
-            var lastItem = list.Items.AsEnumerable().LastOrDefault();
-            if (lastItem is null)
-            {
-                break;
-            }
-
-            nextPage = $"Paged=TRUE&p_ID={lastItem.Id}";
-            previousCount = currentCount;
         }
 
         _logger.LogInformation(
@@ -424,6 +412,8 @@ public sealed class SharePointService : ISharePointService
             entity,
             list.Items.Length,
             pages);
+
+        return list.Items.AsRequested().ToList();
     }
 
     private static bool SetIfChanged(IListItem item, string fieldName, object? newValue)

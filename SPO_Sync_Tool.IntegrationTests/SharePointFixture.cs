@@ -23,6 +23,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using PnP.Core.Auth;
 using PnP.Core.Model.SharePoint;
+using PnP.Core.QueryModel;
 using PnP.Core.Services;
 using SPO_Sync_Tool.Configuration;
 using SPO_Sync_Tool.Services;
@@ -34,6 +35,7 @@ public sealed class SharePointFixture : IAsyncLifetime
     private ServiceProvider? _serviceProvider;
     private IAuthenticationProvider? _authProvider;
     private IPnPContextFactory? _contextFactory;
+    private int _queryPageSize = 400;
 
     public ISharePointService SharePointService { get; private set; } = null!;
     public string SiteUrl { get; private set; } = string.Empty;
@@ -105,57 +107,65 @@ public sealed class SharePointFixture : IAsyncLifetime
         _serviceProvider = services.BuildServiceProvider();
         _contextFactory = _serviceProvider.GetRequiredService<IPnPContextFactory>();
         SharePointService = _serviceProvider.GetRequiredService<ISharePointService>();
+        _queryPageSize = Math.Max(1, configuration.GetSection("SyncSettings").Get<SyncSettings>()?.SharePointQueryPageSize ?? 400);
     }
 
     /// <summary>
-    /// Deletes all items in <paramref name="listTitle"/> where
-    /// <paramref name="fieldName"/> equals <paramref name="value"/>.
+    /// Deletes all items in <paramref name="listTitle"/> where <paramref name="fieldName"/>
+    /// matches any of the provided <paramref name="values"/>.
+    /// Loads all items once paged (client-side filter) to avoid the 5 000-item list view threshold.
     /// </summary>
     public async Task DeleteItemsAsync(
         string listTitle,
         string fieldName,
-        string value,
+        params string[] values)
+    {
+        if (values.Length == 0) return;
+
+        using var context = await _contextFactory!.CreateAsync(new Uri(SiteUrl), _authProvider!);
+        var list = await context.Web.Lists.GetByTitleAsync(listTitle);
+
+        await LoadAllItemsPagedAsync(list, fieldName, CancellationToken.None);
+
+        var valueSet = new HashSet<string>(values, StringComparer.Ordinal);
+
+        foreach (var item in list.Items.AsRequested()
+            .Where(i => valueSet.Contains(i[fieldName]?.ToString() ?? string.Empty))
+            .ToList())
+        {
+            await item.DeleteAsync();
+        }
+    }
+
+    /// <summary>
+    /// Deletes all items in <paramref name="listTitle"/> where
+    /// <paramref name="fieldName"/> starts with <paramref name="prefix"/>.
+    /// Loads all items paged (client-side filter) to avoid the 5 000-item list view threshold.
+    /// </summary>
+    public async Task DeleteItemsByPrefixAsync(
+        string listTitle,
+        string fieldName,
+        string prefix,
         CancellationToken ct = default)
     {
         using var context = await _contextFactory!.CreateAsync(new Uri(SiteUrl), _authProvider!, ct);
         var list = await context.Web.Lists.GetByTitleAsync(listTitle);
 
-        var viewXml =
-            $"""
-            <View>
-              <ViewFields>
-                <FieldRef Name='ID'/>
-                <FieldRef Name='{fieldName}'/>
-              </ViewFields>
-              <RowLimit>5000</RowLimit>
-            </View>
-            """;
+        await LoadAllItemsPagedAsync(list, fieldName, ct);
 
-        await list.LoadItemsByCamlQueryAsync(new CamlQueryOptions
-        {
-            ViewXml = viewXml,
-            AllowIncrementalResults = true
-        });
-
-        var itemsToDelete = new List<IListItem>();
-
-        await foreach (var item in list.Items)
+        foreach (var item in list.Items.AsRequested()
+            .Where(i => i[fieldName]?.ToString()?.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) == true)
+            .ToList())
         {
             ct.ThrowIfCancellationRequested();
-
-            if (item[fieldName]?.ToString() == value)
-            {
-                itemsToDelete.Add(item);
-            }
-        }
-
-        foreach (var item in itemsToDelete)
             await item.DeleteAsync();
+        }
     }
 
     /// <summary>
     /// Queries a single item from a list by key field/value.
     /// Returns <c>null</c> if not found.
+    /// Loads items paged with early exit once the match is found.
     /// </summary>
     public async Task<IListItem?> GetItemAsync(
         string listTitle,
@@ -173,28 +183,82 @@ public sealed class SharePointFixture : IAsyncLifetime
                 <FieldRef Name='ID'/>
                 <FieldRef Name='{fieldName}'/>
               </ViewFields>
-              <RowLimit>5000</RowLimit>
+              <RowLimit Paged='TRUE'>{_queryPageSize}</RowLimit>
             </View>
             """;
 
-        await list.LoadItemsByCamlQueryAsync(new CamlQueryOptions
-        {
-            ViewXml = viewXml,
-            AllowIncrementalResults = true
-        });
+        string? nextPage = null;
+        int pages = 0;
 
-        await foreach (var item in list.Items)
+        while (true)
         {
             ct.ThrowIfCancellationRequested();
 
-            if (item[fieldName]?.ToString() == value)
+            await list.LoadItemsByCamlQueryAsync(new CamlQueryOptions
             {
-                await item.LoadAsync();
-                return item;
+                ViewXml = viewXml,
+                DatesInUtc = true,
+                PagingInfo = nextPage
+            });
+
+            pages++;
+
+            // Check only the current page's items (AsRequested accumulates across pages)
+            var match = list.Items.AsRequested()
+                .Skip((pages - 1) * _queryPageSize)
+                .FirstOrDefault(i => i[fieldName]?.ToString() == value);
+
+            if (match is not null)
+            {
+                await match.LoadAsync();
+                return match;
             }
+
+            if (list.Items.Length == pages * _queryPageSize)
+                nextPage = $"Paged=TRUE&p_ID={list.Items.AsRequested().Last().Id}";
+            else
+                break;
         }
 
         return null;
+    }
+
+    // Loads every item in the list paged, accumulating into list.Items.
+    // No server-side filter – avoids the SharePoint 5 000-item list view threshold.
+    private async Task LoadAllItemsPagedAsync(IList list, string fieldName, CancellationToken ct)
+    {
+        var viewXml =
+            $"""
+            <View>
+              <ViewFields>
+                <FieldRef Name='ID'/>
+                <FieldRef Name='{fieldName}'/>
+              </ViewFields>
+              <RowLimit Paged='TRUE'>{_queryPageSize}</RowLimit>
+            </View>
+            """;
+
+        string? nextPage = null;
+        int pages = 0;
+
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            await list.LoadItemsByCamlQueryAsync(new CamlQueryOptions
+            {
+                ViewXml = viewXml,
+                DatesInUtc = true,
+                PagingInfo = nextPage
+            });
+
+            pages++;
+
+            if (list.Items.Length == pages * _queryPageSize)
+                nextPage = $"Paged=TRUE&p_ID={list.Items.AsRequested().Last().Id}";
+            else
+                break;
+        }
     }
 
     public async ValueTask DisposeAsync()
