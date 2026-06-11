@@ -73,10 +73,41 @@ public sealed class SharePointService : ISharePointService
             var pendingOperations = 0;
             var processed = 0;
             var total = products.Count;
+            var processedProductKeys = new HashSet<string>(StringComparer.Ordinal);
 
             foreach (var product in products)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+
+                if (string.IsNullOrWhiteSpace(product.ProductCode))
+                {
+                    _logger.LogWarning(
+                        "Product record skipped: ProductCode is empty. Title: '{Title}'",
+                        product.Title[..Math.Min(80, product.Title.Length)]);
+                    processed++;
+                    continue;
+                }
+
+                if (!processedProductKeys.Add(product.ProductCode))
+                {
+                    _logger.LogWarning(
+                        "Product record skipped: duplicate ProductCode '{ProductCode}' in CSV source.",
+                        product.ProductCode);
+                    processed++;
+                    continue;
+                }
+
+                if (HasOversizedFields("Product", product.ProductCode,
+                    [
+                        (Products.Fields.ProductCode,     product.ProductCode),
+                        (Products.Fields.PartnerProdCode, product.PartnerProdCode),
+                        (Products.Fields.Title,           product.Title),
+                        (Products.Fields.Me,              product.Me)
+                    ]))
+                {
+                    processed++;
+                    continue;
+                }
 
                 if (!existingProducts.TryGetValue(product.ProductCode, out var existing))
                 {
@@ -181,10 +212,42 @@ public sealed class SharePointService : ISharePointService
             var pendingOperations = 0;
             var processed = 0;
             var total = customers.Count;
+            var processedCustomerKeys = new HashSet<string>(StringComparer.Ordinal);
 
             foreach (var customer in customers)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+
+                if (string.IsNullOrWhiteSpace(customer.CustomerCode))
+                {
+                    _logger.LogWarning(
+                        "Customer record skipped: CustomerCode is empty. Title: '{Title}'",
+                        customer.Title[..Math.Min(80, customer.Title.Length)]);
+                    processed++;
+                    continue;
+                }
+
+                if (!processedCustomerKeys.Add(customer.CustomerCode))
+                {
+                    _logger.LogWarning(
+                        "Customer record skipped: duplicate CustomerCode '{CustomerCode}' in CSV source.",
+                        customer.CustomerCode);
+                    processed++;
+                    continue;
+                }
+
+                if (HasOversizedFields("Customer", customer.CustomerCode,
+                    [
+                        (Customers.Fields.CustomerCode, customer.CustomerCode),
+                        (Customers.Fields.Title,        customer.Title),
+                        (Customers.Fields.Zip,          customer.Zip),
+                        (Customers.Fields.Settlement,   customer.Settlement),
+                        (Customers.Fields.Address,      customer.Address)
+                    ]))
+                {
+                    processed++;
+                    continue;
+                }
 
                 if (!existingCustomers.TryGetValue(customer.CustomerCode, out var existing))
                 {
@@ -288,10 +351,39 @@ public sealed class SharePointService : ISharePointService
             var pendingOperations = 0;
             var processed = 0;
             var total = suppliers.Count;
+            var processedSupplierKeys = new HashSet<string>(StringComparer.Ordinal);
 
             foreach (var supplier in suppliers)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+
+                if (string.IsNullOrWhiteSpace(supplier.SupplierCode))
+                {
+                    _logger.LogWarning(
+                        "Supplier record skipped: SupplierCode is empty. Title: '{Title}'",
+                        supplier.Title[..Math.Min(80, supplier.Title.Length)]);
+                    processed++;
+                    continue;
+                }
+
+                if (!processedSupplierKeys.Add(supplier.SupplierCode))
+                {
+                    _logger.LogWarning(
+                        "Supplier record skipped: duplicate SupplierCode '{SupplierCode}' in CSV source.",
+                        supplier.SupplierCode);
+                    processed++;
+                    continue;
+                }
+
+                if (HasOversizedFields("Supplier", supplier.SupplierCode,
+                    [
+                        (Suppliers.Fields.SupplierCode, supplier.SupplierCode),
+                        (Suppliers.Fields.Title,        supplier.Title)
+                    ]))
+                {
+                    processed++;
+                    continue;
+                }
 
                 if (!existingSuppliers.TryGetValue(supplier.SupplierCode, out var existing))
                 {
@@ -414,6 +506,31 @@ public sealed class SharePointService : ISharePointService
             pages);
 
         return list.Items.AsRequested().ToList();
+    }
+
+    private bool HasOversizedFields(
+        string entityType,
+        string entityKey,
+        IEnumerable<(string FieldName, string? Value)> fields,
+        int maxLength = 255)
+    {
+        var hasViolation = false;
+        foreach (var (fieldName, value) in fields)
+        {
+            if (value is not null && value.Length > maxLength)
+            {
+                _logger.LogWarning(
+                    "{EntityType} record '{Key}' skipped: field '{FieldName}' is {ActualLength} characters (max: {MaxLength}). Value prefix: '{ValuePrefix}'",
+                    entityType,
+                    entityKey,
+                    fieldName,
+                    value.Length,
+                    maxLength,
+                    value[..Math.Min(100, value.Length)]);
+                hasViolation = true;
+            }
+        }
+        return hasViolation;
     }
 
     private static bool SetIfChanged(IListItem item, string fieldName, object? newValue)

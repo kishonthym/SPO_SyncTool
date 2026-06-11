@@ -76,6 +76,9 @@ public sealed class SharePointFixture : IAsyncLifetime
         services.AddPnPCore(options =>
         {
             options.PnPContext.GraphFirst = false;
+
+            // Növeld az alapértelmezett 100s-os HttpClient timeoutot
+    options.HttpRequests.Timeout = 300;   
         });
 
         using var store = new X509Store(StoreName.My, StoreLocation.CurrentUser);
