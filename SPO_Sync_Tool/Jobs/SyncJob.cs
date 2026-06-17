@@ -54,10 +54,13 @@ public sealed class SyncJob : ITickerFunction
             return new SyncResult { EntityType = "Termékek", CreatedCount = 0, UpdatedCount = 0, CsvRowCount = 0 };
         }
 
+        var skippedCsvRowCount = 0;
         IReadOnlyList<Product> products;
         try
         {
-            products = _csvService.ReadProducts(filePath);
+            var csvResult = _csvService.ReadProducts(filePath);
+            products = csvResult.Records;
+            skippedCsvRowCount = csvResult.SkippedCount;
         }
         catch (Exception ex)
         {
@@ -79,6 +82,7 @@ public sealed class SyncJob : ITickerFunction
             _logger.LogInformation("Updating product code table items started.");
             var result = await _sharePointService.SyncProductsAsync(products, ct);
             result.CsvRowCount = products.Count;
+            result.SkippedCsvRowCount = skippedCsvRowCount;
             MoveToArchive(filePath, archiveFolder, settings.ProductsFileName);
             _logger.LogInformation("Updating product code table items finished. Items processed: {Count}", products.Count);
             return result;
@@ -103,10 +107,13 @@ public sealed class SyncJob : ITickerFunction
             return new SyncResult { EntityType = "Vevők", CreatedCount = 0, UpdatedCount = 0, CsvRowCount = 0 };
         }
 
+        var skippedCsvRowCount = 0;
         IReadOnlyList<Customer> customers;
         try
         {
-            customers = _csvService.ReadCustomers(filePath);
+            var csvResult = _csvService.ReadCustomers(filePath);
+            customers = csvResult.Records;
+            skippedCsvRowCount = csvResult.SkippedCount;
         }
         catch (Exception ex)
         {
@@ -128,6 +135,7 @@ public sealed class SyncJob : ITickerFunction
             _logger.LogInformation("Updating customer code table items started.");
             var result = await _sharePointService.SyncCustomersAsync(customers, ct);
             result.CsvRowCount = customers.Count;
+            result.SkippedCsvRowCount = skippedCsvRowCount;
             MoveToArchive(filePath, archiveFolder, settings.CustomersFileName);
             _logger.LogInformation("Updating customer code table items finished. Items processed: {Count}", customers.Count);
             return result;
@@ -152,10 +160,13 @@ public sealed class SyncJob : ITickerFunction
             return new SyncResult { EntityType = "Szállítók", CreatedCount = 0, UpdatedCount = 0, CsvRowCount = 0 };
         }
 
+        var skippedCsvRowCount = 0;
         IReadOnlyList<Supplier> suppliers;
         try
         {
-            suppliers = _csvService.ReadSuppliers(filePath);
+            var csvResult = _csvService.ReadSuppliers(filePath);
+            suppliers = csvResult.Records;
+            skippedCsvRowCount = csvResult.SkippedCount;
         }
         catch (Exception ex)
         {
@@ -177,6 +188,7 @@ public sealed class SyncJob : ITickerFunction
             _logger.LogInformation("Updating supplier code table items started.");
             var result = await _sharePointService.SyncSuppliersAsync(suppliers, ct);
             result.CsvRowCount = suppliers.Count;
+            result.SkippedCsvRowCount = skippedCsvRowCount;
             MoveToArchive(filePath, archiveFolder, settings.SuppliersFileName);
             _logger.LogInformation("Updating supplier code table items finished. Items processed: {Count}", suppliers.Count);
             return result;
@@ -213,23 +225,24 @@ public sealed class SyncJob : ITickerFunction
         var totalUpdated = results.Sum(r => r.UpdatedCount);
         var totalProcessed = results.Sum(r => r.TotalCount);
         var totalCsvRows = results.Sum(r => r.CsvRowCount);
+        var totalSkipped = results.Sum(r => r.SkippedCsvRowCount);
         var csvErrorCount = results.Count(r => r.HasCsvError);
 
         var summary = new StringBuilder();
         summary.AppendLine();
-        summary.AppendLine("╔═════════════════════════════════════════════════════════════════════════════════════════════════╗");
-        summary.AppendLine("║                          NAPI SZINKRONIZÁCIÓ ÖSSZEFOGLALÁSA                                   ║");
-        summary.AppendLine("╠═════════════════════════════════════════════════════════════════════════════════════════════════╣");
-        
+        summary.AppendLine("╔═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╗");
+        summary.AppendLine("║                                   NAPI SZINKRONIZÁCIÓ ÖSSZEFOGLALÁSA                                                      ║");
+        summary.AppendLine("╠═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╣");
+
         foreach (var result in results)
         {
             var status = result.HasCsvError ? "CSV HIBA" : "OK";
-            summary.AppendLine($"║ {result.EntityType,-20} │ Új: {result.CreatedCount,5} │ Módosított: {result.UpdatedCount,5} │ Össz: {result.TotalCount,5} │ CSV sor: {result.CsvRowCount,5} │ Állapot: {status,-8} ║");
+            summary.AppendLine($"║ {result.EntityType,-20} │ Új: {result.CreatedCount,5} │ Módosított: {result.UpdatedCount,5} │ Össz: {result.TotalCount,5} │ CSV sor: {result.CsvRowCount,5} │ Kihagyott: {result.SkippedCsvRowCount,5} │ Állapot: {status,-8} ║");
         }
-        
-        summary.AppendLine("╠═════════════════════════════════════════════════════════════════════════════════════════════════╣");
-        summary.AppendLine($"║ {"ÖSSZESEN",-20} │ Új: {totalCreated,5} │ Módosított: {totalUpdated,5} │ Össz: {totalProcessed,5} │ CSV sor: {totalCsvRows,5} │ CSV hiba: {csvErrorCount,3} ║");
-        summary.AppendLine("╚═════════════════════════════════════════════════════════════════════════════════════════════════╝");
+
+        summary.AppendLine("╠═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╣");
+        summary.AppendLine($"║ {"ÖSSZESEN",-20} │ Új: {totalCreated,5} │ Módosított: {totalUpdated,5} │ Össz: {totalProcessed,5} │ CSV sor: {totalCsvRows,5} │ Kihagyott: {totalSkipped,5} │ CSV hiba: {csvErrorCount,4}   ║");
+        summary.AppendLine("╚═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝");
 
         var csvErrors = results.Where(r => r.HasCsvError).ToList();
         if (csvErrors.Count > 0)

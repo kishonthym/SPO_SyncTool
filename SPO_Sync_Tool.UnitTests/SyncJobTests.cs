@@ -88,9 +88,9 @@ public sealed class SyncJobTests : IDisposable
         File.WriteAllText(Path.Combine(_tempDir, "customers.csv"), "data");
         File.WriteAllText(Path.Combine(_tempDir, "suppliers.csv"), "data");
 
-        _csvService.Setup(x => x.ReadProducts(It.IsAny<string>())).Returns(products);
-        _csvService.Setup(x => x.ReadCustomers(It.IsAny<string>())).Returns(customers);
-        _csvService.Setup(x => x.ReadSuppliers(It.IsAny<string>())).Returns(suppliers);
+        _csvService.Setup(x => x.ReadProducts(It.IsAny<string>())).Returns(new CsvReadResult<Product>(products, 0));
+        _csvService.Setup(x => x.ReadCustomers(It.IsAny<string>())).Returns(new CsvReadResult<Customer>(customers, 0));
+        _csvService.Setup(x => x.ReadSuppliers(It.IsAny<string>())).Returns(new CsvReadResult<Supplier>(suppliers, 0));
 
         var sut = CreateSut();
 
@@ -116,9 +116,9 @@ public sealed class SyncJobTests : IDisposable
         File.WriteAllText(Path.Combine(_tempDir, "customers.csv"), "data");
         File.WriteAllText(Path.Combine(_tempDir, "suppliers.csv"), "data");
 
-        _csvService.Setup(x => x.ReadProducts(It.IsAny<string>())).Returns([]);
-        _csvService.Setup(x => x.ReadCustomers(It.IsAny<string>())).Returns([]);
-        _csvService.Setup(x => x.ReadSuppliers(It.IsAny<string>())).Returns([]);
+        _csvService.Setup(x => x.ReadProducts(It.IsAny<string>())).Returns(new CsvReadResult<Product>([], 0));
+        _csvService.Setup(x => x.ReadCustomers(It.IsAny<string>())).Returns(new CsvReadResult<Customer>([], 0));
+        _csvService.Setup(x => x.ReadSuppliers(It.IsAny<string>())).Returns(new CsvReadResult<Supplier>([], 0));
 
         var sut = CreateSut();
 
@@ -153,7 +153,7 @@ public sealed class SyncJobTests : IDisposable
         var productsPath = Path.Combine(_tempDir, "products.csv");
         File.WriteAllText(productsPath, "data");
 
-        _csvService.Setup(x => x.ReadProducts(It.IsAny<string>())).Returns([]);
+        _csvService.Setup(x => x.ReadProducts(It.IsAny<string>())).Returns(new CsvReadResult<Product>([], 0));
         _sharePointService
             .Setup(x => x.SyncProductsAsync(It.IsAny<IReadOnlyList<Product>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("SharePoint write failed"));
@@ -169,7 +169,7 @@ public sealed class SyncJobTests : IDisposable
     public async Task ExecuteAsync_OnlyProductsFilePresent_OnlySyncsProducts()
     {
         File.WriteAllText(Path.Combine(_tempDir, "products.csv"), "data");
-        _csvService.Setup(x => x.ReadProducts(It.IsAny<string>())).Returns([]);
+        _csvService.Setup(x => x.ReadProducts(It.IsAny<string>())).Returns(new CsvReadResult<Product>([], 0));
 
         var sut = CreateSut();
 

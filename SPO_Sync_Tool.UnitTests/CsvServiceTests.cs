@@ -27,7 +27,7 @@ public sealed class CsvServiceTests : IDisposable
     {
         var result = _sut.ReadProducts(Path.Combine(_tempDir, "nonexistent.csv"));
 
-        Assert.Empty(result);
+        Assert.Empty(result.Records);
     }
 
     [Fact]
@@ -40,15 +40,15 @@ public sealed class CsvServiceTests : IDisposable
 
         var result = _sut.ReadProducts(path);
 
-        Assert.Equal(2, result.Count);
-        Assert.Equal("H-0001", result[0].ProductCode);
-        Assert.Equal("AR-123", result[0].PartnerProdCode);
-        Assert.Equal("Test Product", result[0].Title);
-        Assert.Equal("darab", result[0].Me);
-        Assert.Equal("H-0002", result[1].ProductCode);
-        Assert.Equal("", result[1].PartnerProdCode);
-        Assert.Equal("Another Product", result[1].Title);
-        Assert.Equal("liter", result[1].Me);
+        Assert.Equal(2, result.Records.Count);
+        Assert.Equal("H-0001", result.Records[0].ProductCode);
+        Assert.Equal("AR-123", result.Records[0].PartnerProdCode);
+        Assert.Equal("Test Product", result.Records[0].Title);
+        Assert.Equal("darab", result.Records[0].Me);
+        Assert.Equal("H-0002", result.Records[1].ProductCode);
+        Assert.Equal("", result.Records[1].PartnerProdCode);
+        Assert.Equal("Another Product", result.Records[1].Title);
+        Assert.Equal("liter", result.Records[1].Me);
     }
 
     [Fact]
@@ -60,8 +60,8 @@ public sealed class CsvServiceTests : IDisposable
 
         var result = _sut.ReadProducts(path);
 
-        Assert.Single(result);
-        Assert.Equal("Stalco Polo, kornyakas, \"L\", feher, BONO, S-44609", result[0].Title);
+        Assert.Single(result.Records);
+        Assert.Equal("Stalco Polo, kornyakas, \"L\", feher, BONO, S-44609", result.Records[0].Title);
     }
 
     [Fact]
@@ -71,7 +71,7 @@ public sealed class CsvServiceTests : IDisposable
 
         var result = _sut.ReadProducts(path);
 
-        Assert.Empty(result);
+        Assert.Empty(result.Records);
     }
 
     // ── Customers ───────────────────────────────────────────────────────────
@@ -81,7 +81,7 @@ public sealed class CsvServiceTests : IDisposable
     {
         var result = _sut.ReadCustomers(Path.Combine(_tempDir, "nonexistent.csv"));
 
-        Assert.Empty(result);
+        Assert.Empty(result.Records);
     }
 
     [Fact]
@@ -93,12 +93,12 @@ public sealed class CsvServiceTests : IDisposable
 
         var result = _sut.ReadCustomers(path);
 
-        Assert.Single(result);
-        Assert.Equal("30172", result[0].CustomerCode);
-        Assert.Equal("Test Customer", result[0].Title);
-        Assert.Equal("4355", result[0].Zip);
-        Assert.Equal("Budapest", result[0].Settlement);
-        Assert.Equal("Fo utca 1.", result[0].Address);
+        Assert.Single(result.Records);
+        Assert.Equal("30172", result.Records[0].CustomerCode);
+        Assert.Equal("Test Customer", result.Records[0].Title);
+        Assert.Equal("4355", result.Records[0].Zip);
+        Assert.Equal("Budapest", result.Records[0].Settlement);
+        Assert.Equal("Fo utca 1.", result.Records[0].Address);
     }
 
     [Fact]
@@ -108,7 +108,7 @@ public sealed class CsvServiceTests : IDisposable
 
         var result = _sut.ReadCustomers(path);
 
-        Assert.Empty(result);
+        Assert.Empty(result.Records);
     }
 
     // ── Suppliers ───────────────────────────────────────────────────────────
@@ -118,7 +118,7 @@ public sealed class CsvServiceTests : IDisposable
     {
         var result = _sut.ReadSuppliers(Path.Combine(_tempDir, "nonexistent.csv"));
 
-        Assert.Empty(result);
+        Assert.Empty(result.Records);
     }
 
     [Fact]
@@ -131,11 +131,11 @@ public sealed class CsvServiceTests : IDisposable
 
         var result = _sut.ReadSuppliers(path);
 
-        Assert.Equal(2, result.Count);
-        Assert.Equal("1", result[0].SupplierCode);
-        Assert.Equal("Test Supplier", result[0].Title);
-        Assert.Equal("2", result[1].SupplierCode);
-        Assert.Equal("Another Supplier", result[1].Title);
+        Assert.Equal(2, result.Records.Count);
+        Assert.Equal("1", result.Records[0].SupplierCode);
+        Assert.Equal("Test Supplier", result.Records[0].Title);
+        Assert.Equal("2", result.Records[1].SupplierCode);
+        Assert.Equal("Another Supplier", result.Records[1].Title);
     }
 
     [Fact]
@@ -145,7 +145,7 @@ public sealed class CsvServiceTests : IDisposable
 
         var result = _sut.ReadSuppliers(path);
 
-        Assert.Empty(result);
+        Assert.Empty(result.Records);
     }
 
     // ── Encoding detection ──────────────────────────────────────────────────
@@ -159,8 +159,8 @@ public sealed class CsvServiceTests : IDisposable
 
         var result = _sut.ReadProducts(path);
 
-        Assert.Single(result);
-        Assert.Equal("Árvíztűrő tükörfúrógép", result[0].Title);
+        Assert.Single(result.Records);
+        Assert.Equal("Árvíztűrő tükörfúrógép", result.Records[0].Title);
     }
 
     [Fact]
@@ -172,8 +172,8 @@ public sealed class CsvServiceTests : IDisposable
 
         var result = _sut.ReadProducts(path);
 
-        Assert.Single(result);
-        Assert.Equal("Különleges készülék", result[0].Title);
+        Assert.Single(result.Records);
+        Assert.Equal("Különleges készülék", result.Records[0].Title);
     }
 
     [Fact]
@@ -185,8 +185,8 @@ public sealed class CsvServiceTests : IDisposable
 
         var result = _sut.ReadProducts(path);
 
-        Assert.Single(result);
-        Assert.Equal("Hofstädter Építőanyag", result[0].Title);
+        Assert.Single(result.Records);
+        Assert.Equal("Hofstädter Építőanyag", result.Records[0].Title);
     }
 
     [Fact]
@@ -198,12 +198,12 @@ public sealed class CsvServiceTests : IDisposable
 
         var result = _sut.ReadCustomers(path);
 
-        Assert.Single(result);
-        Assert.Equal("57846", result[0].CustomerCode);
-        Assert.Equal("Turbák Zoltán", result[0].Title);
-        Assert.Equal("1152", result[0].Zip);
-        Assert.Equal("Budapest", result[0].Settlement);
-        Assert.Equal("Fazekas sor 11/2", result[0].Address);
+        Assert.Single(result.Records);
+        Assert.Equal("57846", result.Records[0].CustomerCode);
+        Assert.Equal("Turbák Zoltán", result.Records[0].Title);
+        Assert.Equal("1152", result.Records[0].Zip);
+        Assert.Equal("Budapest", result.Records[0].Settlement);
+        Assert.Equal("Fazekas sor 11/2", result.Records[0].Address);
     }
 
     [Fact]
@@ -215,9 +215,9 @@ public sealed class CsvServiceTests : IDisposable
 
         var result = _sut.ReadSuppliers(path);
 
-        Assert.Single(result);
-        Assert.Equal("1", result[0].SupplierCode);
-        Assert.Equal("Hofstädter Építőanyag Centrum Kft.", result[0].Title);
+        Assert.Single(result.Records);
+        Assert.Equal("1", result.Records[0].SupplierCode);
+        Assert.Equal("Hofstädter Építőanyag Centrum Kft.", result.Records[0].Title);
     }
 
     [Fact]
@@ -234,8 +234,8 @@ public sealed class CsvServiceTests : IDisposable
         var resultUtf8 = _sut.ReadProducts(pathUtf8);
         var resultW1250 = _sut.ReadProducts(pathW1250);
 
-        Assert.Equal("UTF-8 termék ő ű", resultUtf8[0].Title);
-        Assert.Equal("Windows-1250 termék ő ű", resultW1250[0].Title);
+        Assert.Equal("UTF-8 termék ő ű", resultUtf8.Records[0].Title);
+        Assert.Equal("Windows-1250 termék ő ű", resultW1250.Records[0].Title);
     }
 
     // ── Structural validation ──────────────────────────────────────────────
@@ -252,8 +252,8 @@ public sealed class CsvServiceTests : IDisposable
         var sut = new CsvService(logger);
         var result = sut.ReadProducts(path);
 
-        Assert.Single(result);
-        Assert.Equal("H-0002", result[0].ProductCode);
+        Assert.Single(result.Records);
+        Assert.Equal("H-0002", result.Records[0].ProductCode);
         Assert.Contains(logger.Entries, entry =>
             entry.LogLevel == LogLevel.Warning &&
             entry.Message.Contains("Skipping malformed CSV record", StringComparison.Ordinal));
@@ -269,8 +269,8 @@ public sealed class CsvServiceTests : IDisposable
 
         var result = _sut.ReadCustomers(path);
 
-        Assert.Single(result);
-        Assert.Equal("30173", result[0].CustomerCode);
+        Assert.Single(result.Records);
+        Assert.Equal("30173", result.Records[0].CustomerCode);
     }
 
     [Fact]
@@ -285,13 +285,13 @@ public sealed class CsvServiceTests : IDisposable
 
         var result = _sut.ReadSuppliers(path);
 
-        Assert.Equal(3, result.Count);
-        Assert.Equal("1", result[0].SupplierCode);
-        Assert.Equal("Supplier One", result[0].Title);
-        Assert.Equal("2", result[1].SupplierCode);
-        Assert.Equal("Supplier Two", result[1].Title);
-        Assert.Equal("3", result[2].SupplierCode);
-        Assert.Equal("Supplier Three", result[2].Title);
+        Assert.Equal(3, result.Records.Count);
+        Assert.Equal("1", result.Records[0].SupplierCode);
+        Assert.Equal("Supplier One", result.Records[0].Title);
+        Assert.Equal("2", result.Records[1].SupplierCode);
+        Assert.Equal("Supplier Two", result.Records[1].Title);
+        Assert.Equal("3", result.Records[2].SupplierCode);
+        Assert.Equal("Supplier Three", result.Records[2].Title);
     }
 
     [Fact]
@@ -306,10 +306,10 @@ public sealed class CsvServiceTests : IDisposable
 
         var result = _sut.ReadProducts(path);
 
-        Assert.Equal(2, result.Count);
-        Assert.Equal("Elso sor masodik sor", result[0].Title);
-        Assert.Equal("darab", result[0].Me);
-        Assert.Equal("H-0002", result[1].ProductCode);
+        Assert.Equal(2, result.Records.Count);
+        Assert.Equal("Elso sor masodik sor", result.Records[0].Title);
+        Assert.Equal("darab", result.Records[0].Me);
+        Assert.Equal("H-0002", result.Records[1].ProductCode);
     }
 
     [Fact]
@@ -323,9 +323,9 @@ public sealed class CsvServiceTests : IDisposable
 
         var result = _sut.ReadProducts(path);
 
-        Assert.Equal(2, result.Count);
-        Assert.Equal("H-0002", result[0].ProductCode);
-        Assert.Equal("H-0003", result[1].ProductCode);
+        Assert.Equal(2, result.Records.Count);
+        Assert.Equal("H-0002", result.Records[0].ProductCode);
+        Assert.Equal("H-0003", result.Records[1].ProductCode);
     }
 
     // ── Helpers ─────────────────────────────────────────────────────────────

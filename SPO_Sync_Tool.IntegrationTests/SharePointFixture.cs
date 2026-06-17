@@ -226,6 +226,57 @@ public sealed class SharePointFixture : IAsyncLifetime
         return null;
     }
 
+    /// <summary>
+    /// Deletes every item in <paramref name="listTitle"/>.
+    /// Loads all items paged to avoid the 5 000-item list view threshold.
+    /// </summary>
+    public async Task DeleteAllItemsAsync(string listTitle, CancellationToken ct = default)
+    {
+        using var context = await _contextFactory!.CreateAsync(new Uri(SiteUrl), _authProvider!, ct);
+        var list = await context.Web.Lists.GetByTitleAsync(listTitle);
+
+        var viewXml =
+            $"""
+            <View>
+              <ViewFields>
+                <FieldRef Name='ID'/>
+              </ViewFields>
+              <RowLimit Paged='TRUE'>{_queryPageSize}</RowLimit>
+            </View>
+            """;
+
+        string? nextPage = null;
+
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            await list.LoadItemsByCamlQueryAsync(new CamlQueryOptions
+            {
+                ViewXml = viewXml,
+                DatesInUtc = true,
+                PagingInfo = nextPage
+            });
+
+            var page = list.Items.AsRequested().ToList();
+            if (page.Count == 0) break;
+
+            // Capture paging token before deleting – deleted instances throw on property access.
+            var hasMorePages = page.Count == _queryPageSize;
+            var lastId = hasMorePages ? page.Last().Id : 0;
+
+            foreach (var item in page)
+            {
+                ct.ThrowIfCancellationRequested();
+                await item.DeleteAsync();
+            }
+
+            if (!hasMorePages) break;
+
+            nextPage = $"Paged=TRUE&p_ID={lastId}";
+        }
+    }
+
     // Loads every item in the list paged, accumulating into list.Items.
     // No server-side filter – avoids the SharePoint 5 000-item list view threshold.
     private async Task LoadAllItemsPagedAsync(IList list, string fieldName, CancellationToken ct)

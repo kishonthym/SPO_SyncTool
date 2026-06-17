@@ -24,8 +24,8 @@ public sealed class SuppliersSyncTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        await _fixture.DeleteItemsAsync(ListName, KeyField, TestSupplierCode, TestSupplierCode2, TestSupplierCode3);
-        await _fixture.DeleteItemsByPrefixAsync(ListName, KeyField, TestPagedKeyPrefix);
+        //await _fixture.DeleteItemsAsync(ListName, KeyField, TestSupplierCode, TestSupplierCode2, TestSupplierCode3);
+        //await _fixture.DeleteItemsByPrefixAsync(ListName, KeyField, TestPagedKeyPrefix);
     }
 
     public async ValueTask DisposeAsync()

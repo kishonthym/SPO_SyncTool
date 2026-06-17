@@ -23,7 +23,7 @@ public sealed class ProductsSyncTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        await _fixture.DeleteItemsAsync(ListName, KeyField, TestProductCode, TestProductCode2, TestProductCode3);
+        //await _fixture.DeleteItemsAsync(ListName, KeyField, TestProductCode, TestProductCode2, TestProductCode3);
     }
 
     public async ValueTask DisposeAsync()

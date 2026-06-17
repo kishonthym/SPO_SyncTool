@@ -4,7 +4,7 @@ namespace SPO_Sync_Tool.Services;
 
 public interface ICsvService
 {
-    IReadOnlyList<Product> ReadProducts(string filePath);
-    IReadOnlyList<Customer> ReadCustomers(string filePath);
-    IReadOnlyList<Supplier> ReadSuppliers(string filePath);
+    CsvReadResult<Product> ReadProducts(string filePath);
+    CsvReadResult<Customer> ReadCustomers(string filePath);
+    CsvReadResult<Supplier> ReadSuppliers(string filePath);
 }

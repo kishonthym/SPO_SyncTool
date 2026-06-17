@@ -25,32 +25,32 @@ public sealed class CsvService : ICsvService
         _logger = logger;
     }
 
-    public IReadOnlyList<Product> ReadProducts(string filePath) =>
+    public CsvReadResult<Product> ReadProducts(string filePath) =>
         ReadFile<Product, Product.Map>(filePath);
 
-    public IReadOnlyList<Customer> ReadCustomers(string filePath) =>
+    public CsvReadResult<Customer> ReadCustomers(string filePath) =>
         ReadFile<Customer, Customer.Map>(filePath);
 
-    public IReadOnlyList<Supplier> ReadSuppliers(string filePath) =>
+    public CsvReadResult<Supplier> ReadSuppliers(string filePath) =>
         ReadFile<Supplier, Supplier.Map>(filePath);
 
-    private IReadOnlyList<T> ReadFile<T, TMap>(string filePath)
+    private CsvReadResult<T> ReadFile<T, TMap>(string filePath)
         where T : class
         where TMap : ClassMap<T>, new()
     {
         if (!File.Exists(filePath))
         {
             _logger.LogWarning("CSV file not found, skipping: {FilePath}", filePath);
-            return [];
+            return new CsvReadResult<T>([], 0);
         }
 
         try
         {
             var encoding = DetectEncoding(filePath);
-            var normalizedCsv = NormalizeCsvRecords(filePath, encoding);
+            var (normalizedCsv, skippedCount) = NormalizeCsvRecords(filePath, encoding);
             if (normalizedCsv is null)
             {
-                return [];
+                return new CsvReadResult<T>([], 0);
             }
 
             using var reader = new StringReader(normalizedCsv);
@@ -70,7 +70,7 @@ public sealed class CsvService : ICsvService
             });
 
             csv.Context.RegisterClassMap<TMap>();
-            return csv.GetRecords<T>().ToList().AsReadOnly();
+            return new CsvReadResult<T>(csv.GetRecords<T>().ToList().AsReadOnly(), skippedCount);
         }
         catch (Exception ex)
         {
@@ -79,7 +79,7 @@ public sealed class CsvService : ICsvService
         }
     }
 
-    private string? NormalizeCsvRecords(string filePath, Encoding encoding)
+    private (string? Csv, int SkippedCount) NormalizeCsvRecords(string filePath, Encoding encoding)
     {
         var delimiter = CsvDelimiter[0];
 
@@ -88,7 +88,7 @@ public sealed class CsvService : ICsvService
 
         if (header is null)
         {
-            return null;
+            return (null, 0);
         }
 
         var expectedDelimiterCount = CountDelimiter(header, delimiter);
@@ -102,7 +102,7 @@ public sealed class CsvService : ICsvService
             dataLines.Add((lineNumber, line));
         }
 
-        var normalizedRecords = ReconstructLogicalRecords(filePath, dataLines, expectedDelimiterCount, delimiter);
+        var (normalizedRecords, skippedCount) = ReconstructLogicalRecords(filePath, dataLines, expectedDelimiterCount, delimiter);
         var builder = new StringBuilder();
         builder.AppendLine(header);
 
@@ -111,16 +111,17 @@ public sealed class CsvService : ICsvService
             builder.AppendLine(record);
         }
 
-        return builder.ToString();
+        return (builder.ToString(), skippedCount);
     }
 
-    private List<string> ReconstructLogicalRecords(
+    private (List<string> Records, int SkippedCount) ReconstructLogicalRecords(
         string filePath,
         List<(int lineNumber, string content)> dataLines,
         int expectedDelimiterCount,
         char delimiter)
     {
         var records = new List<string>();
+        var skippedCount = 0;
 
         for (var index = 0; index < dataLines.Count; index++)
         {
@@ -136,6 +137,7 @@ public sealed class CsvService : ICsvService
                 if (content[0] == delimiter)
                 {
                     LogSkippedRecord(filePath, startLineNumber, 1, content, "record starts with a delimiter and cannot be attached to a previous incomplete record");
+                    skippedCount++;
                     continue;
                 }
 
@@ -146,6 +148,7 @@ public sealed class CsvService : ICsvService
             if (delimiterCount > expectedDelimiterCount)
             {
                 LogSkippedRecord(filePath, startLineNumber, 1, content, $"found {delimiterCount} delimiters instead of {expectedDelimiterCount}");
+                skippedCount++;
                 continue;
             }
 
@@ -206,10 +209,11 @@ public sealed class CsvService : ICsvService
             }
 
             LogSkippedRecord(filePath, startLineNumber, consumedLineCount, mergedRecord, skipReason);
+            skippedCount++;
             index += consumedLineCount - 1;
         }
 
-        return records;
+        return (records, skippedCount);
     }
 
     private void LogSkippedRecord(string filePath, int startLineNumber, int physicalLineCount, string content, string reason)
