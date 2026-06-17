@@ -82,3 +82,4 @@ nunit-*.xml
 
 # dotnet tool manifests (keep if used)
 # .config/dotnet-tools.json
+/SPO_Sync_Tool/appsettings.Development.json
